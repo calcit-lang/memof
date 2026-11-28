@@ -6,7 +6,7 @@ identity-path based state.
 
 ### 使用者影响：当前源码
 
-当前源码配对正式 Calcit CLI / `@calcit/procs` **0.47.1**；升级时请同步工具链并重新生成 JS。已发布 0.0.53 配对 0.46.0，已发布 0.0.52 配对 0.45.1，使用 Calcit 0.38.0 的项目可继续用已发布的 0.0.50。
+当前源码配对正式 Calcit CLI / `@calcit/procs` **0.48.0**；升级时请同步工具链并重新生成 JS。已发布 0.0.54 配对 0.47.1，0.0.53 配对 0.46.0，已发布 0.0.52 配对 0.45.1，使用 Calcit 0.38.0 的项目可继续用已发布的 0.0.50。 共享测试运行器所需的 Cirru 解析与写入包固定为开发依赖，不进入运行时 API。
 - `memof.anchor/identity-path` 改为通过 `&extract-code-into-edn` + `edn:parse` 匹配名义 `EdnValue`，移除 `symbol?` / `list?` 运行时谓词。
 - `memof.once/memof1-call-by` 改用 `nil->option` + `match`，保留直接传入 `nil` 跳过缓存的公开契约并清零 `W_RUNTIME_TYPE_PREDICATE`（通过 `--deny-migration-warnings`）。
 - `memof.anchor/anchor-state` 标注 `(:open :reflect)` 并同步收紧 `config/calcit-quality.jq`（`W_OPEN_FAMILY` 仅余 5 个异构全局 `defref` 上的 9 个开放类型）。

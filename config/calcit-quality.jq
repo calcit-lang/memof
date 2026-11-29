@@ -5,6 +5,7 @@ def limits: {
   "memof.once/*frame-keyed-call-caches": ["schema-dynamic", "unresolved", 1, "partial"],
   "memof.once/*keyed-call-caches": ["schema-dynamic", "unresolved", 1, "partial"],
   "memof.once/*once-caches": ["schema-dynamic", "unresolved", 2, "partial"],
+  "memof.once/*singleton-call-caches": ["schema-open", "unresolved", 0, "partial"],
   "memof.once/memof1-as": ["schema-dynamic", "intentional-macro-syntax", 1, "partial"],
   "memof.once/memof1-call": ["schema-dynamic", "intentional-open", 2, "full"],
   "memof.once/memof1-call-by": ["schema-dynamic", "intentional-open", 2, "full"],
@@ -19,9 +20,19 @@ def limits: {
 | limits as $limits
 | ($weak | type == "array") and ($coverage | type == "array")
   and all($weak[];
-    $limits[.id] as $limit
-    | .occurrences | length <= ($limit[2] // 0)
+    .id as $id
+    | $limits[$id] as $limit
+    | .occurrences as $occurrences
+    | ($occurrences | map(select(.kind != "schema-open"))) as $existing
+    | ($occurrences | map(select(.kind == "schema-open"))) as $open
+    | ($existing | length <= ($limit[2] // 0)
       and all(.[]; .kind == $limit[0] and .intent == $limit[1]))
+      and ($open | length <= 1 and all(.[];
+        if (["memof.once/*frame-keyed-call-caches", "memof.once/*keyed-call-caches", "memof.once/*singleton-call-caches"] | index($id)) != null then
+          .intent == "unresolved" and .detail == "schema-open:AnyFn:root:ref-item:map-key"
+        elif (["memof.once/clear-memof1-function!", "memof.once/memof1-call", "memof.once/memof1-call-by"] | index($id)) != null then
+          .intent == "intentional-open" and .detail == "schema-open:AnyFn:arg:open=reflect"
+        else false end)))
   and all($coverage[];
     .coverage == "full" or (.coverage == "partial" and $limits[.id][3] == "partial"))
   and ($dataDynamic | type == "array")

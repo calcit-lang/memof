@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "@calcit/procs": "0.58.1"
+    "@calcit/procs": "0.58.2"
   },
   "scripts": {
     "check-calcit": "calcit calcit.cirru --check-only --all-defs --deny-migration-warnings --format json",

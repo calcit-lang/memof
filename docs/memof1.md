@@ -1,20 +1,22 @@
 # memof1-call
 
-## Typed calls with zero, one or two arguments
+## Closed `Any` calls with zero, one, two, or variadic arguments
 
-Use `memof1-call-nullary`, `memof1-call-unary` or `memof1-call-binary` to
-preserve the callback's concrete return type `R`. The binary form accepts
-two independently typed arguments. All three use the same single-slot cache as `memof1-call`,
+Use `memof1-call-nullary`, `memof1-call-unary`, `memof1-call-binary`, or
+variadic `memof1-call` to memoize closed `Any`-boxed callbacks without
+`Dynamic` or `unsafe-coerce`. All four share the same single-slot cache,
 including function identity, the complete argument list, clearing and reset.
-缓存用实际执行的函数和完整参数列表查找结果。固定元数的入口用该函数签名恢复返回类型 `R`。
-开放的宿主回调应先声明真实签名。
-The variadic `memof1-call` remains available for calls of any arity.
+缓存用实际执行的函数和完整参数列表查找结果，参数与返回值通过封闭存在类型 `Any`（`any:box` / `any:downcast`）传递。
 
 ```cirru
 ; ns app.demo $ :require
     memof.once :refer $ memof1-call-unary
 
-, memof.once/memof1-call-unary inc 2
+let
+    inc-boxed $ fn (x)
+      hint-fn $ Fn Any (-> Any)
+      any:box $ inc $ .unwrap-or (any:downcast x Number) 0
+  memof.once/memof1-call-unary inc-boxed $ any:box 2
 ```
 
 ```cirru
@@ -23,8 +25,8 @@ The variadic `memof1-call` remains available for calls of any arity.
 
 let
     header $ fn ()
-      hint-fn $ Fn $ -> String
-      , |header
+      hint-fn $ Fn $ -> Any
+      any:box |header
   memof.once/memof1-call-nullary header
 ```
 
@@ -34,9 +36,12 @@ let
 
 let
     label $ fn (name active?)
-      hint-fn $ Fn String Bool $ -> String
-      if active? name |inactive
-  memof.once/memof1-call-binary label |demo true
+      hint-fn $ Fn Any Any $ -> Any
+      let
+          n $ .unwrap-or (any:downcast name String) |
+          a $ .unwrap-or (any:downcast active? Bool) false
+        any:box $ if a n |inactive
+  memof.once/memof1-call-binary label (any:box |demo) (any:box true)
 ```
 
 ```cirru
@@ -44,10 +49,14 @@ let
     memof.once :refer $ memof1-call memof1-call-by reset-memof1-caches!
 
 let
-    add3 $ fn (a b c) (+ a b c)
+    add3 $ fn (& xs)
+      hint-fn $ Fn (& Any) (-> Any)
+      any:box $ foldl xs 0 $ fn (acc item)
+        hint-fn $ Fn Number Any (-> Number)
+        + acc $ .unwrap-or (any:downcast item Number) 0
   do
-    memof.once/memof1-call add3 1 2 3
-    memof.once/memof1-call-by :a-unique-key add3 1 2 3
+    memof.once/memof1-call add3 (any:box 1) (any:box 2) (any:box 3)
+    memof.once/memof1-call-by (any:box :a-unique-key) add3 (any:box 1) (any:box 2) (any:box 3)
     , memof.once/reset-memof1-caches!
 ```
 
@@ -68,19 +77,23 @@ let
 memo frame is active, calls are reused inside the frame and the cache is
 replaced at `finish-memof1-frame!`, so keys not used by the current frame are
 pruned. This is useful for rebuilding a tree where keyed entries can disappear
-between renders. A `nil` key always bypasses memoization.
+between renders. A `nil` (or boxed `nil`) key always bypasses memoization.
 
 ```cirru
 ; ns app.demo $ :require
     memof.once :refer $ begin-memof1-frame! finish-memof1-frame! memof1-call-by
 
 let
-    build-item $ fn (x) (+ x 1)
+    build-item $ fn (& xs)
+      hint-fn $ Fn (& Any) (-> Any)
+      let
+          x $ .unwrap-or (.and-then (first xs) (fn (v) (any:downcast v Number))) 0
+        any:box $ + x 1
   do
     memof.once/begin-memof1-frame!
     let
-        first-item $ memof.once/memof1-call-by :first build-item 1
-        second-item $ memof.once/memof1-call-by :second build-item 2
+        first-item $ memof.once/memof1-call-by (any:box :first) build-item (any:box 1)
+        second-item $ memof.once/memof1-call-by (any:box :second) build-item (any:box 2)
       memof.once/finish-memof1-frame!
       , [] first-item second-item
 ```

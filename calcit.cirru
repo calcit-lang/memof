@@ -199,13 +199,13 @@
           :code $ quote $ defref *frame-keyed-call-caches ({})
           :examples $ []
           :schema $ quote $ Ref
-            Map AnyFn $ Map Dynamic $ MemoEntry Dynamic Dynamic
+            Map AnyFn $ Map Any $ MemoEntry Any Any
             :open :cache
         '*keyed-call-caches $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *keyed-call-caches ({})
           :examples $ []
           :schema $ quote $ Ref
-            Map AnyFn $ Map Dynamic $ MemoEntry Dynamic Dynamic
+            Map AnyFn $ Map Any $ MemoEntry Any Any
             :open :cache
         '*memo-frame-active? $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *memo-frame-active? false
@@ -214,12 +214,12 @@
         '*once-caches $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *once-caches ({})
           :examples $ []
-          :schema $ quote $ Ref (Map Dynamic Dynamic) (:open :cache)
+          :schema $ quote $ Ref (Map Any Any)
         '*singleton-call-caches $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *singleton-call-caches ({})
           :examples $ []
           :schema $ quote $ Ref
-            Map AnyFn $ MemoEntry Dynamic Dynamic
+            Map AnyFn $ MemoEntry Any Any
             :open :cache
         'MemoEntry $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstruct MemoEntry (:generics A V)
@@ -255,21 +255,8 @@
         'memof1-as $ %{} 'CodeEntry
           :doc "|Memoize an expression by key. The expression is evaluated at most once for each key until the cache is reset."
           :code $ quote $ defmacro memof1-as (key v)
-            let
-                k $ gensym |k
-                result $ gensym |result
-              quasiquote $ &let (~k ~key)
-                if (&map:contains? @*once-caches ~k)
-                  .unwrap $ calcit.core/get @*once-caches ~k
-                  &let (~result ~v)
-                    swap! *once-caches
-                      fn (cache key value)
-                        hint-fn $ Fn (Map K V) K V
-                          -> $ Map K V
-                          :generics K V
-                        .assoc cache key value
-                      , ~k ~result
-                    , ~result
+            quasiquote $ memof.once/memof1-once-or-put! (any:box ~key)
+              fn () ~v
           :examples $ []
           :schema $ quote $ Macro Syntax Syntax
             -> $ Expr Dynamic
@@ -309,22 +296,27 @@
         'memof1-call $ %{} 'CodeEntry
           :doc "|Memoize a function call by function and its full argument list."
           :code $ quote $ defn memof1-call (f & args)
-            match
-              .and-then (read-singleton-entry @*singleton-call-caches f)
-                fn (entry)
-                  if
-                    &= args $ :args entry
-                    Some entry
-                    , None
-              (:some entry) (:value entry)
-              (:none)
-                let
-                    ret $ f & args
-                    cache-entry $ MemoEntry :args args :value ret
-                  swap! *singleton-call-caches put-singleton-entry f cache-entry
-                  , ret
+            let
+                boxed-args $ unsafe-coerce args $ List Any
+              match
+                .and-then (read-singleton-entry @*singleton-call-caches f)
+                  fn (entry)
+                    hint-fn $ Fn (MemoEntry Any Any)
+                      -> $ Option $ MemoEntry Any Any
+                    if
+                      &= boxed-args $ :args entry
+                      Some entry
+                      , None
+                (:some entry)
+                  unsafe-coerce (:value entry) Dynamic
+                (:none)
+                  let
+                      ret $ f & args
+                      cache-entry $ MemoEntry :args boxed-args :value $ unsafe-coerce ret Any
+                    swap! *singleton-call-caches put-singleton-entry f cache-entry
+                    , ret
           :examples $ []
-          :schema $ quote $ Fn AnyFn (& Dynamic) (-> Dynamic) (:features :state) (:open :reflect)
+          :schema $ quote $ Fn AnyFn (& Dynamic) (-> Dynamic) (:features :erased-cache :state) (:open :reflect)
           :tests $ []
             %{} 'TestEntry (:name |memoizes-matching-call)
               :code $ quote $ do
@@ -394,32 +386,35 @@
               (:none) (f & args)
               (:some _)
                 let
-                    cached-entry $ match (read-keyed-entry @*frame-keyed-call-caches f key)
+                    cache-key $ unsafe-coerce key Any
+                    boxed-args $ unsafe-coerce args $ List Any
+                    cached-entry $ match (read-keyed-entry @*frame-keyed-call-caches f cache-key)
                       (:some entry) (Some entry)
-                      (:none) (read-keyed-entry @*keyed-call-caches f key)
+                      (:none) (read-keyed-entry @*keyed-call-caches f cache-key)
                   match cached-entry
                     (:some entry)
                       if
-                        &= args $ :args entry
+                        &= boxed-args $ :args entry
                         if @*memo-frame-active?
-                          do (swap! *frame-keyed-call-caches put-keyed-entry f key entry) (:value entry)
-                          :value entry
+                          do (swap! *frame-keyed-call-caches put-keyed-entry f cache-key entry)
+                            unsafe-coerce (:value entry) Dynamic
+                          unsafe-coerce (:value entry) Dynamic
                         let
                             ret $ f & args
-                            next-entry $ MemoEntry :args args :value ret
-                          if @*memo-frame-active? (swap! *frame-keyed-call-caches put-keyed-entry f key next-entry) (swap! *keyed-call-caches put-keyed-entry f key next-entry)
+                            next-entry $ MemoEntry :args boxed-args :value $ unsafe-coerce ret Any
+                          if @*memo-frame-active? (swap! *frame-keyed-call-caches put-keyed-entry f cache-key next-entry) (swap! *keyed-call-caches put-keyed-entry f cache-key next-entry)
                           , ret
                     (:none)
                       let
                           ret $ f & args
-                          next-entry $ MemoEntry :args args :value ret
-                        if @*memo-frame-active? (swap! *frame-keyed-call-caches put-keyed-entry f key next-entry) (swap! *keyed-call-caches put-keyed-entry f key next-entry)
+                          next-entry $ MemoEntry :args boxed-args :value $ unsafe-coerce ret Any
+                        if @*memo-frame-active? (swap! *frame-keyed-call-caches put-keyed-entry f cache-key next-entry) (swap! *keyed-call-caches put-keyed-entry f cache-key next-entry)
                         , ret
           :examples $ [] $ quote
             [] $ let
                 add3 $ fn (a b c) + a b c
               memof1-call-by :demo add3 1 2 3
-          :schema $ quote $ Fn K AnyFn (& Dynamic) (-> Dynamic) (:generics K) (:features :state) (:open :reflect)
+          :schema $ quote $ Fn K AnyFn (& Dynamic) (-> Dynamic) (:generics K) (:features :erased-cache :state) (:open :reflect)
           :tests $ [] $ %{} 'TestEntry (:name |keyed-cache-and-nil-bypass)
             :code $ quote $ do
               reset! memof.once/*keyed-call-caches $ {}
@@ -494,6 +489,26 @@
                     cleared $ memof.once/memof1-call-unary f 2
                   assert= 2 @cleared
               :tags $ #{} :unit
+        'memof1-once-or-put! $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn memof1-once-or-put! (key compute)
+            match (calcit.core/get @*once-caches key)
+              (:some v) (unsafe-coerce v 'T)
+              (:none)
+                let
+                    result $ compute
+                  swap! *once-caches
+                    fn (cache k v)
+                      hint-fn $ Fn (Map Any Any) Any Any $ -> (Map Any Any)
+                      .assoc cache k v
+                    , key $ unsafe-coerce result Any
+                  , result
+          :examples $ []
+          :schema $ quote $ Fn Any
+            Fn $ -> T
+            -> T
+            :generics T
+            :features :erased-cache :state
+            :open :cache
         'put-keyed-entry $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn put-keyed-entry (cache f key entry)
             let

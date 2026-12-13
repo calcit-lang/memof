@@ -1,17 +1,18 @@
-# Each budget lists occurrence kind, intent, maximum count and allowed coverage.
+# Each budget lists [schema-dynamic max, unsafe-coerce max, allowed coverage].
 def limits: {
-  "memof.anchor/*anchor-states": ["schema-dynamic", "intentional-open", 2, "partial"],
-  "memof.anchor/anchor-state": ["schema-dynamic", "intentional-open", 3, "full"],
-  "memof.once/*frame-keyed-call-caches": ["schema-dynamic", "intentional-open", 3, "partial"],
-  "memof.once/*keyed-call-caches": ["schema-dynamic", "intentional-open", 3, "partial"],
-  "memof.once/*once-caches": ["schema-dynamic", "intentional-open", 2, "partial"],
-  "memof.once/*singleton-call-caches": ["schema-dynamic", "intentional-open", 2, "partial"],
-  "memof.once/memof1-as": ["schema-dynamic", "intentional-macro-syntax", 1, "partial"],
-  "memof.once/memof1-call": ["schema-dynamic", "intentional-open", 2, "full"],
-  "memof.once/memof1-call-by": ["schema-dynamic", "intentional-open", 2, "full"],
-  "memof.once/memof1-call-nullary": ["unsafe-coerce", "explicit-unsafe", 1, "full"],
-  "memof.once/memof1-call-unary": ["unsafe-coerce", "explicit-unsafe", 1, "full"],
-  "memof.once/memof1-call-binary": ["unsafe-coerce", "explicit-unsafe", 1, "full"]
+  "memof.anchor/*anchor-states": [2, 0, "full"],
+  "memof.anchor/anchor-state": [3, 0, "full"],
+  "memof.once/*frame-keyed-call-caches": [0, 0, "full"],
+  "memof.once/*keyed-call-caches": [0, 0, "full"],
+  "memof.once/*singleton-call-caches": [0, 0, "full"],
+  "memof.once/clear-memof1-function!": [0, 0, "full"],
+  "memof.once/memof1-as": [1, 0, "partial"],
+  "memof.once/memof1-call": [2, 3, "full"],
+  "memof.once/memof1-call-by": [2, 6, "full"],
+  "memof.once/memof1-call-nullary": [0, 1, "full"],
+  "memof.once/memof1-call-unary": [0, 1, "full"],
+  "memof.once/memof1-call-binary": [0, 1, "full"],
+  "memof.once/memof1-once-or-put!": [0, 2, "full"]
 };
 
 .[0].data.definitions as $weak
@@ -22,22 +23,24 @@ def limits: {
   and all($weak[];
     .id as $id
     | $limits[$id] as $limit
-    | .occurrences as $occurrences
-    | ($occurrences | map(select(.kind != "schema-open"))) as $existing
-    | ($occurrences | map(select(.kind == "schema-open"))) as $open
-    | ($existing | length <= ($limit[2] // 0)
-      and all(.[]; .kind == $limit[0] and .intent == $limit[1]))
-      and ($open | length <= 1 and all(.[];
-        if (["memof.once/*frame-keyed-call-caches", "memof.once/*keyed-call-caches", "memof.once/*singleton-call-caches"] | index($id)) != null then
-          .intent == "intentional-open" and .detail == "schema-open:AnyFn:root:ref-item:map-key:open=cache"
-        elif (["memof.once/clear-memof1-function!", "memof.once/memof1-call", "memof.once/memof1-call-by"] | index($id)) != null then
-          .intent == "intentional-open" and .detail == "schema-open:AnyFn:arg:open=reflect"
-        else false end)))
+    | ($limit != null)
+      and (
+      .occurrences as $occurrences
+      | ($occurrences | map(select(.kind == "schema-dynamic"))) as $sd
+      | ($occurrences | map(select(.kind == "unsafe-coerce"))) as $uc
+      | ($occurrences | map(select(.kind == "schema-open"))) as $open
+      | ($occurrences | map(select(.kind != "schema-dynamic" and .kind != "unsafe-coerce" and .kind != "schema-open"))) as $other
+      | ($other | length == 0)
+        and ($sd | length <= $limit[0])
+        and all($sd[]; .intent == (if $id == "memof.once/memof1-as" then "intentional-macro-syntax" else "intentional-open" end))
+        and ($uc | length <= $limit[1])
+        and all($uc[]; .intent == "explicit-unsafe")
+        and ($open | length <= 1 and all(.[];
+          if (["memof.once/*frame-keyed-call-caches", "memof.once/*keyed-call-caches", "memof.once/*singleton-call-caches"] | index($id)) != null then
+            .intent == "intentional-open" and .detail == "schema-open:AnyFn:root:ref-item:map-key:open=cache"
+          elif (["memof.once/clear-memof1-function!", "memof.once/memof1-call", "memof.once/memof1-call-by"] | index($id)) != null then
+            .intent == "intentional-open" and .detail == "schema-open:AnyFn:arg:open=reflect"
+          else false end))))
   and all($coverage[];
-    .coverage == "full" or (.coverage == "partial" and $limits[.id][3] == "partial"))
-  and ($dataDynamic | type == "array")
-  and all($dataDynamic[];
-    .id == "memof.once/MemoEntry"
-    and (.occurrences | type == "array")
-    and (.occurrences | map(.detail) | group_by(.) | all(.[];
-      length == 1 and (.[0] == "data-dynamic:struct-field:args" or .[0] == "data-dynamic:struct-field:value"))))
+    .coverage == "full" or (.coverage == "partial" and $limits[.id][2] == "partial"))
+  and ($dataDynamic | type == "array" and length == 0)

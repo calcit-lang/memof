@@ -14,7 +14,7 @@
           :doc "|Global atom storing all anchor states, mapping paths to their values"
           :code $ quote $ defref *anchor-states ({})
           :examples $ []
-          :schema $ quote $ Ref (Map Dynamic Dynamic)
+          :schema $ quote $ Ref (Map Dynamic Dynamic) (:open :cache)
         'StateAnchor $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def StateAnchor StateAnchorShape
           :examples $ []
@@ -199,12 +199,14 @@
           :code $ quote $ defref *frame-keyed-call-caches ({})
           :examples $ []
           :schema $ quote $ Ref
-            Map AnyFn $ Map Dynamic MemoEntry
+            Map AnyFn $ Map Dynamic $ MemoEntry Dynamic Dynamic
+            :open :cache
         '*keyed-call-caches $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *keyed-call-caches ({})
           :examples $ []
           :schema $ quote $ Ref
-            Map AnyFn $ Map Dynamic MemoEntry
+            Map AnyFn $ Map Dynamic $ MemoEntry Dynamic Dynamic
+            :open :cache
         '*memo-frame-active? $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *memo-frame-active? false
           :examples $ []
@@ -212,15 +214,17 @@
         '*once-caches $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *once-caches ({})
           :examples $ []
-          :schema $ quote $ Ref (Map Dynamic Dynamic)
+          :schema $ quote $ Ref (Map Dynamic Dynamic) (:open :cache)
         '*singleton-call-caches $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *singleton-call-caches ({})
           :examples $ []
-          :schema $ quote $ Ref (Map AnyFn MemoEntry)
+          :schema $ quote $ Ref
+            Map AnyFn $ MemoEntry Dynamic Dynamic
+            :open :cache
         'MemoEntry $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defstruct MemoEntry
-            :args $ List Dynamic
-            :value Dynamic
+          :code $ quote $ defstruct MemoEntry (:generics A V)
+            :args $ List A
+            :value V
           :examples $ []
           :schema $ quote StructDef
         'begin-memof1-frame! $ %{} 'CodeEntry
@@ -367,7 +371,7 @@
           :examples $ []
           :schema $ quote $ Fn
             Fn A B $ -> R
-            , A B (-> R) (:generics A B R) (:features :erased-cache :state)
+            , A B (-> R) (:generics A B R) (:features :erased-cache :state) (:open :cache)
           :tests $ [] $ %{} 'TestEntry (:name |shares-cache-with-variadic-call)
             :code $ quote $ do (reset-memof1-caches!)
               let
@@ -439,6 +443,7 @@
             -> R
             :generics R
             :features :erased-cache :state
+            :open :cache
           :tests $ [] $ %{} 'TestEntry (:name |preserves-typed-return-and-shares-cache)
             :code $ quote $ do
               reset! *singleton-call-caches $ {}
@@ -463,7 +468,7 @@
           :examples $ []
           :schema $ quote $ Fn
             Fn A $ -> R
-            , A (-> R) (:generics A R) (:features :erased-cache :state)
+            , A (-> R) (:generics A R) (:features :erased-cache :state) (:open :cache)
           :tests $ []
             %{} 'TestEntry (:name |preserves-callback-return)
               :code $ quote $ is
@@ -494,20 +499,23 @@
             let
                 by-key $ if (contains? cache f)
                   .unwrap $ get cache f
-                  assert-type (&{}) (Map K MemoEntry)
+                  assert-type (&{})
+                    Map K $ MemoEntry A V
               .assoc cache f $ .assoc by-key key entry
           :examples $ []
           :schema $ quote $ Fn
-            Map F $ Map K MemoEntry
-            , F K MemoEntry
-              -> $ Map F $ Map K MemoEntry
-              :generics F K
+            Map F $ Map K $ MemoEntry A V
+            , F K (MemoEntry A V)
+              -> $ Map F $ Map K (MemoEntry A V)
+              :generics F K A V
         'put-singleton-entry $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn put-singleton-entry (cache f entry) (.assoc cache f entry)
           :examples $ []
-          :schema $ quote $ Fn (Map F MemoEntry) F MemoEntry
-            -> $ Map F MemoEntry
-            :generics F
+          :schema $ quote $ Fn
+            Map F $ MemoEntry A V
+            , F (MemoEntry A V)
+              -> $ Map F $ MemoEntry A V
+              :generics F A V
         'read-keyed-entry $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-keyed-entry (cache f key)
             match (get cache f)
@@ -515,16 +523,18 @@
               (:none) None
           :examples $ []
           :schema $ quote $ Fn
-            Map F $ Map K MemoEntry
+            Map F $ Map K $ MemoEntry A V
             , F K
-              -> $ Option MemoEntry
-              :generics F K
+              -> $ Option $ MemoEntry A V
+              :generics F K A V
         'read-singleton-entry $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-singleton-entry (cache f) (get cache f)
           :examples $ []
-          :schema $ quote $ Fn (Map F MemoEntry) F
-            -> $ Option MemoEntry
-            :generics F
+          :schema $ quote $ Fn
+            Map F $ MemoEntry A V
+            , F
+              -> $ Option $ MemoEntry A V
+              :generics F A V
         'reset-memof1-caches! $ %{} 'CodeEntry
           :doc "|Reset all memoization caches and leave frame-managed memoization inactive."
           :code $ quote $ defn reset-memof1-caches! ()

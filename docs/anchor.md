@@ -1,8 +1,9 @@
 # anchor-state
 
-`.deref` returns `Option<Dynamic>`: a missing path is `Option :none`, while
-an explicitly stored `nil` is `Option :some nil`. Callers must handle the
-Option instead of treating the result as the stored value or nullable data.
+`.deref` returns `Option<Any>`: a missing path is `Option :none`, while
+an explicitly stored boxed `nil` is `Option :some (any:box nil)`. Callers must
+handle the Option and downcast with `any:downcast` instead of treating the
+result as an unboxed value or nullable data.
 `.set!` still returns the updated shared state Map, not Unit.
 
 Upgrade with a full reload/restart: anchors now carry their storage Ref as well
@@ -14,11 +15,11 @@ state Ref and path identity remain unchanged.
     memof.anchor :refer $ anchor-state identity-path
 
 let
-    *a $ memof.anchor/anchor-state :s0
+    *a $ memof.anchor/anchor-state $ any:box :s0
   do
-    .set! *a 1
+    .set! *a $ any:box 1
     match (.deref *a)
-      (:some value) $ println value
+      (:some value) $ println (any:downcast value Number)
       (:none) $ println |missing
 ```
 
@@ -29,19 +30,18 @@ The same path reuses stored state:
     memof.anchor :refer $ anchor-state
 
 let
-    *a $ memof.anchor/anchor-state :s0
-  .set! *a 1
+    *a $ memof.anchor/anchor-state $ any:box :s0
+  .set! *a $ any:box 1
 
 let
-    *a $ memof.anchor/anchor-state :s0
+    *a $ memof.anchor/anchor-state $ any:box :s0
   .deref *a
 ```
 
-The last expression returns `Option :some 1`. Generic anchor shapes retain the
+The last expression returns `Option :some (any:box 1)`. Generic anchor shapes retain the
 same `K` and `V` across path, `Ref<Map<K,V>>`, reads, and writes. The public
-`anchor-state` helper uses the existing heterogeneous global store, so its key
-and value boundary remains Dynamic; it does not promise a caller-chosen value
-type.
+`anchor-state` helper uses the closed heterogeneous `Map Any Any` global store,
+so keys and values are boxed with `any:box` and recovered with `any:downcast`.
 
 Path macro:
 

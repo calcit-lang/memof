@@ -14,7 +14,7 @@
           :doc "|Global atom storing all anchor states, mapping paths to their values"
           :code $ quote $ defref *anchor-states ({})
           :examples $ []
-          :schema $ quote $ Ref (Map Dynamic Dynamic)
+          :schema $ quote $ Ref (Map Any Any)
         'StateAnchor $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def StateAnchor StateAnchorShape
           :examples $ []
@@ -48,10 +48,10 @@
           :schema $ quote StructDef
         'StateAnchorTrait $ %{} 'CodeEntry (:doc |)
           :code $ quote $ deftrait StateAnchorTrait
-            .deref $ Fn Self
+            .deref $ Fn (StateAnchorShape K V)
               -> $ Option V
               :generics K V
-            .set! $ Fn Self V
+            .set! $ Fn (StateAnchorShape K V) V
               -> $ Map K V
               :generics K V
           :examples $ []
@@ -61,39 +61,40 @@
           :code $ quote $ defn anchor-state (path) (StateAnchor :path path :states *anchor-states)
           :examples $ [] $ quote
             [] $ let
-                *a $ anchor-state :example-path
-              do (.set! *a 1) (.deref *a)
-          :schema $ quote $ Fn Dynamic
-            -> $ StateAnchorShape Dynamic Dynamic
-            :open :reflect
+                *a $ anchor-state $ any:box :example-path
+              do
+                .set! *a $ any:box 1
+                .deref *a
+          :schema $ quote $ Fn Any
+            -> $ StateAnchorShape Any Any
           :tests $ []
             %{} 'TestEntry (:name |retains-state-for-identity-path)
               :code $ quote $ do
                 reset! memof.anchor/*anchor-states $ {}
                 let
-                    *a $ memof.anchor/anchor-state :path
+                    *a $ memof.anchor/anchor-state $ any:box :path
                   is $
                     .deref *a
                     , .none?
-                  is $ =
-                    {} $ :path nil
-                    .set! *a nil
+                  let
+                      next-nil $ .set! *a $ any:box nil
+                    is $ = 1 $ count next-nil
                   match (.deref *a)
                     (:some value)
-                      is $ identical? nil value
+                      is $ = (Some nil) (any:downcast value Nil)
                     (:none) (is false)
-                  is $ =
-                    {} $ :path 1
-                    .set! *a 1
+                  let
+                      next-one $ .set! *a $ any:box 1
+                    is $ = 1 $ count next-one
                   match (.deref *a)
                     (:some value)
-                      is $ = 1 $ decode-map-as value 'Number
+                      is $ = (Some 1) (any:downcast value Number)
                     (:none) (is false)
                 let
-                    *a $ memof.anchor/anchor-state :path
+                    *a $ memof.anchor/anchor-state $ any:box :path
                   match (.deref *a)
                     (:some value)
-                      is $ = 1 $ decode-map-as value 'Number
+                      is $ = (Some 1) (any:downcast value Number)
                     (:none) (is false)
               :tags $ #{} :core :unit
             %{} 'TestEntry (:name |typed-storage-aliases-and-watchers)
@@ -199,12 +200,14 @@
           :code $ quote $ defref *frame-keyed-call-caches ({})
           :examples $ []
           :schema $ quote $ Ref
-            Map AnyFn $ Map Dynamic MemoEntry
+            Map AnyFn $ Map Any $ MemoEntry Any Any
+            :open :cache
         '*keyed-call-caches $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *keyed-call-caches ({})
           :examples $ []
           :schema $ quote $ Ref
-            Map AnyFn $ Map Dynamic MemoEntry
+            Map AnyFn $ Map Any $ MemoEntry Any Any
+            :open :cache
         '*memo-frame-active? $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *memo-frame-active? false
           :examples $ []
@@ -212,15 +215,17 @@
         '*once-caches $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *once-caches ({})
           :examples $ []
-          :schema $ quote $ Ref (Map Dynamic Dynamic)
+          :schema $ quote $ Ref (Map Any Any)
         '*singleton-call-caches $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *singleton-call-caches ({})
           :examples $ []
-          :schema $ quote $ Ref (Map AnyFn MemoEntry)
+          :schema $ quote $ Ref
+            Map AnyFn $ MemoEntry Any Any
+            :open :cache
         'MemoEntry $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defstruct MemoEntry
-            :args $ List Dynamic
-            :value Dynamic
+          :code $ quote $ defstruct MemoEntry (:generics A V)
+            :args $ List A
+            :value V
           :examples $ []
           :schema $ quote StructDef
         'begin-memof1-frame! $ %{} 'CodeEntry
@@ -251,34 +256,27 @@
         'memof1-as $ %{} 'CodeEntry
           :doc "|Memoize an expression by key. The expression is evaluated at most once for each key until the cache is reset."
           :code $ quote $ defmacro memof1-as (key v)
-            let
-                k $ gensym |k
-                result $ gensym |result
-              quasiquote $ &let (~k ~key)
-                if (&map:contains? @*once-caches ~k)
-                  .unwrap $ calcit.core/get @*once-caches ~k
-                  &let (~result ~v)
-                    swap! *once-caches
-                      fn (cache key value)
-                        hint-fn $ Fn (Map K V) K V
-                          -> $ Map K V
-                          :generics K V
-                        .assoc cache key value
-                      , ~k ~result
-                    , ~result
+            quasiquote $ memof.once/memof1-once-or-put! (any:box ~key)
+              fn ()
+                hint-fn $ Fn $ -> Any
+                any:box ~v
           :examples $ []
           :schema $ quote $ Macro Syntax Syntax
-            -> $ Expr Dynamic
+            -> $ Expr Any
           :tests $ []
             %{} 'TestEntry (:name |memoizes-expression-by-key)
               :code $ quote $ do
                 reset! memof.once/*once-caches $ {}
                 let
                     *calls $ ref 0
-                  is $ &= 0 $ memof.once/memof1-as :key
-                    do (swap! *calls inc) 0
-                  is $ &= 0 $ memof.once/memof1-as :key
-                    do (swap! *calls inc) 0
+                  is $ = (Some 0)
+                    any:downcast
+                      memof.once/memof1-as :key $ do (swap! *calls inc) 0
+                      , Number
+                  is $ = (Some 0)
+                    any:downcast
+                      memof.once/memof1-as :key $ do (swap! *calls inc) 0
+                      , Number
                   is $ &= 1 @*calls
               :tags $ #{} :core :unit
             %{} 'TestEntry (:name |method-write-preserves-lazy-falsey-results)
@@ -289,61 +287,94 @@
                     value false
                     *key-calls $ ref 0
                     *computations $ ref 0
-                  assert= false $ memof.once/memof1-as
-                    do (swap! *key-calls inc) key
-                    do (swap! *computations inc) value
-                  assert= false $ memof.once/memof1-as
-                    do (swap! *key-calls inc) key
-                    do (swap! *computations inc) true
+                  assert= (Some false)
+                    any:downcast
+                      memof.once/memof1-as
+                        do (swap! *key-calls inc) key
+                        do (swap! *computations inc) value
+                      , Bool
+                  assert= (Some false)
+                    any:downcast
+                      memof.once/memof1-as
+                        do (swap! *key-calls inc) key
+                        do (swap! *computations inc) true
+                      , Bool
                   assert= 2 @*key-calls
                   assert= 1 @*computations
                   assert= 42 cache
-                  assert= nil $ memof.once/memof1-as :cached-nil $ do (swap! *computations inc) nil
-                  assert= nil $ memof.once/memof1-as :cached-nil $ do (swap! *computations inc) 9
+                  assert= (Some nil)
+                    any:downcast
+                      memof.once/memof1-as :cached-nil $ do (swap! *computations inc) nil
+                      , Nil
+                  assert= (Some nil)
+                    any:downcast
+                      memof.once/memof1-as :cached-nil $ do (swap! *computations inc) 9
+                      , Nil
                   assert= 2 @*computations
               :tags $ #{} :core :unit
         'memof1-call $ %{} 'CodeEntry
           :doc "|Memoize a function call by function and its full argument list."
           :code $ quote $ defn memof1-call (f & args)
-            match
-              .and-then (read-singleton-entry @*singleton-call-caches f)
-                fn (entry)
-                  if
-                    &= args $ :args entry
-                    Some entry
-                    , None
-              (:some entry) (:value entry)
-              (:none)
-                let
-                    ret $ f & args
-                    cache-entry $ MemoEntry :args args :value ret
-                  swap! *singleton-call-caches put-singleton-entry f cache-entry
-                  , ret
+            memof1-call-with-args f args $ fn ()
+              hint-fn $ Fn $ -> Any
+              f & args
           :examples $ []
-          :schema $ quote $ Fn AnyFn (& Dynamic) (-> Dynamic) (:features :state) (:open :reflect)
+          :schema $ quote $ Fn
+            Fn (& Any) (-> Any)
+            & Any
+            -> Any
+            :features :erased-cache :state
           :tests $ []
             %{} 'TestEntry (:name |memoizes-matching-call)
               :code $ quote $ do
                 reset! memof.once/*singleton-call-caches $ {}
-                is $ &= 6 $ memof.once/memof1-call
-                  fn (a b c) (+ a b c)
-                  , 1 2 3
-                is $ &= 6 $ memof.once/memof1-call
-                  fn (a b c) (+ a b c)
-                  , 1 2 3
+                let
+                    sum-boxed $ fn (& xs)
+                      hint-fn $ Fn (& Any) (-> Any)
+                      any:box $ foldl xs 0 $ fn (acc item)
+                        hint-fn $ Fn Number Any $ -> Number
+                        + acc $ .unwrap-or (any:downcast item Number) 0
+                  is $ = (Some 6)
+                    any:downcast
+                      memof.once/memof1-call sum-boxed (any:box 1) (any:box 2) (any:box 3)
+                      , Number
+                  is $ = (Some 6)
+                    any:downcast
+                      memof.once/memof1-call sum-boxed (any:box 1) (any:box 2) (any:box 3)
+                      , Number
               :tags $ #{} :core :unit
             %{} 'TestEntry (:name |reuses-same-callable-and-replaces-arguments)
               :code $ quote $ do (memof.once/reset-memof1-caches!)
                 let
                     *calls $ ref 0
-                    add3 $ fn (a b c) (swap! *calls inc) (+ a b c)
-                  assert= 6 $ memof.once/memof1-call add3 1 2 3
-                  assert= 6 $ memof.once/memof1-call add3 1 2 3
+                    add3 $ fn (& xs)
+                      hint-fn $ Fn (& Any) (-> Any)
+                      swap! *calls inc
+                      any:box $ foldl xs 0 $ fn (acc item)
+                        hint-fn $ Fn Number Any $ -> Number
+                        + acc $ .unwrap-or (any:downcast item Number) 0
+                  assert= (Some 6)
+                    any:downcast
+                      memof.once/memof1-call add3 (any:box 1) (any:box 2) (any:box 3)
+                      , Number
+                  assert= (Some 6)
+                    any:downcast
+                      memof.once/memof1-call add3 (any:box 1) (any:box 2) (any:box 3)
+                      , Number
                   assert= 1 @*calls
-                  assert= 7 $ memof.once/memof1-call add3 1 2 4
-                  assert= 7 $ memof.once/memof1-call add3 1 2 4
+                  assert= (Some 7)
+                    any:downcast
+                      memof.once/memof1-call add3 (any:box 1) (any:box 2) (any:box 4)
+                      , Number
+                  assert= (Some 7)
+                    any:downcast
+                      memof.once/memof1-call add3 (any:box 1) (any:box 2) (any:box 4)
+                      , Number
                   assert= 2 @*calls
-                  assert= 6 $ memof.once/memof1-call add3 1 2 3
+                  assert= (Some 6)
+                    any:downcast
+                      memof.once/memof1-call add3 (any:box 1) (any:box 2) (any:box 3)
+                      , Number
                   assert= 3 @*calls
               :tags $ #{} :core :unit
             %{} 'TestEntry (:name |isolates-cache-by-callable)
@@ -351,36 +382,88 @@
                 let
                     *inc-calls $ ref 0
                     *double-calls $ ref 0
-                    f-inc $ fn (x) (swap! *inc-calls inc) (+ x 1)
-                    f-double $ fn (x) (swap! *double-calls inc) (* x 2)
-                  assert= 3 $ memof.once/memof1-call f-inc 2
-                  assert= 4 $ memof.once/memof1-call f-double 2
-                  assert= 3 $ memof.once/memof1-call f-inc 2
-                  assert= 4 $ memof.once/memof1-call f-double 2
+                    f-inc $ fn (& xs)
+                      hint-fn $ Fn (& Any) (-> Any)
+                      swap! *inc-calls inc
+                      let
+                          n $ .unwrap-or
+                            .and-then (first xs)
+                              fn (x) (any:downcast x Number)
+                            , 0
+                        any:box $ + n 1
+                    f-double $ fn (& xs)
+                      hint-fn $ Fn (& Any) (-> Any)
+                      swap! *double-calls inc
+                      let
+                          n $ .unwrap-or
+                            .and-then (first xs)
+                              fn (x) (any:downcast x Number)
+                            , 0
+                        any:box $ * n 2
+                  assert= (Some 3)
+                    any:downcast
+                      memof.once/memof1-call f-inc $ any:box 2
+                      , Number
+                  assert= (Some 4)
+                    any:downcast
+                      memof.once/memof1-call f-double $ any:box 2
+                      , Number
+                  assert= (Some 3)
+                    any:downcast
+                      memof.once/memof1-call f-inc $ any:box 2
+                      , Number
+                  assert= (Some 4)
+                    any:downcast
+                      memof.once/memof1-call f-double $ any:box 2
+                      , Number
                   assert= 1 @*inc-calls
                   assert= 1 @*double-calls
               :tags $ #{} :core :unit
         'memof1-call-binary $ %{} 'CodeEntry
           :doc "|Memoize a two-argument callback with independent argument types and preserve its return type R. Shares the single-slot cache and clearing with memof1-call."
           :code $ quote $ defn memof1-call-binary (f first-arg second-arg)
-            unsafe-coerce (memof1-call f first-arg second-arg) 'R
+            memof1-call-with-args f ([] first-arg second-arg)
+              fn ()
+                hint-fn $ Fn $ -> Any
+                f first-arg second-arg
           :examples $ []
           :schema $ quote $ Fn
-            Fn A B $ -> R
-            , A B (-> R) (:generics A B R) (:features :erased-cache :state)
+            Fn Any Any $ -> Any
+            , Any Any (-> Any) (:features :erased-cache :state)
           :tests $ [] $ %{} 'TestEntry (:name |shares-cache-with-variadic-call)
             :code $ quote $ do (reset-memof1-caches!)
               let
                   calls $ ref 0
-                  label $ fn (name active?)
-                    hint-fn $ Fn String Bool $ -> String
+                  label $ fn (& xs)
+                    hint-fn $ Fn (& Any) (-> Any)
                     swap! calls inc
-                    if active? name |inactive
-                assert= |demo $ memof1-call label |demo true
-                assert= |demo $ assert-type (memof1-call-binary label |demo true) String
+                    let
+                        name $ .unwrap-or
+                          .and-then (nth xs 0)
+                            fn (x) (any:downcast x String)
+                          , |
+                        active? $ .unwrap-or
+                          .and-then (nth xs 1)
+                            fn (x) (any:downcast x Bool)
+                          , false
+                      any:box $ if active? name |inactive
+                assert= (Some |demo)
+                  any:downcast
+                    memof1-call label (any:box |demo) (any:box true)
+                    , String
+                assert= (Some |demo)
+                  any:downcast
+                    memof1-call-binary label (any:box |demo) (any:box true)
+                    , String
                 assert= 1 @calls
-                assert= |inactive $ memof1-call-binary label |demo false
-                assert= |inactive $ memof1-call label |demo false
+                assert= (Some |inactive)
+                  any:downcast
+                    memof1-call-binary label (any:box |demo) (any:box false)
+                    , String
+                assert= (Some |inactive)
+                  any:downcast
+                    memof1-call label (any:box |demo) (any:box false)
+                    , String
                 assert= 2 @calls
             :tags $ #{} :core :unit
         'memof1-call-by $ %{} 'CodeEntry
@@ -388,34 +471,45 @@
           :code $ quote $ defn memof1-call-by (key f & args)
             match (nil->option key)
               (:none) (f & args)
-              (:some _)
-                let
-                    cached-entry $ match (read-keyed-entry @*frame-keyed-call-caches f key)
-                      (:some entry) (Some entry)
-                      (:none) (read-keyed-entry @*keyed-call-caches f key)
-                  match cached-entry
-                    (:some entry)
-                      if
-                        &= args $ :args entry
-                        if @*memo-frame-active?
-                          do (swap! *frame-keyed-call-caches put-keyed-entry f key entry) (:value entry)
-                          :value entry
-                        let
-                            ret $ f & args
-                            next-entry $ MemoEntry :args args :value ret
-                          if @*memo-frame-active? (swap! *frame-keyed-call-caches put-keyed-entry f key next-entry) (swap! *keyed-call-caches put-keyed-entry f key next-entry)
-                          , ret
-                    (:none)
-                      let
-                          ret $ f & args
-                          next-entry $ MemoEntry :args args :value ret
-                        if @*memo-frame-active? (swap! *frame-keyed-call-caches put-keyed-entry f key next-entry) (swap! *keyed-call-caches put-keyed-entry f key next-entry)
-                        , ret
+              (:some cache-key)
+                match (any:downcast cache-key Nil)
+                  (:some _) (f & args)
+                  (:none)
+                    let
+                        cached-entry $ match (read-keyed-entry @*frame-keyed-call-caches f cache-key)
+                          (:some entry) (Some entry)
+                          (:none) (read-keyed-entry @*keyed-call-caches f cache-key)
+                      match cached-entry
+                        (:some entry)
+                          if
+                            &= args $ :args entry
+                            if @*memo-frame-active?
+                              do (swap! *frame-keyed-call-caches put-keyed-entry f cache-key entry) (:value entry)
+                              :value entry
+                            let
+                                ret $ f & args
+                                next-entry $ MemoEntry :args args :value ret
+                              if @*memo-frame-active? (swap! *frame-keyed-call-caches put-keyed-entry f cache-key next-entry) (swap! *keyed-call-caches put-keyed-entry f cache-key next-entry)
+                              , ret
+                        (:none)
+                          let
+                              ret $ f & args
+                              next-entry $ MemoEntry :args args :value ret
+                            if @*memo-frame-active? (swap! *frame-keyed-call-caches put-keyed-entry f cache-key next-entry) (swap! *keyed-call-caches put-keyed-entry f cache-key next-entry)
+                            , ret
           :examples $ [] $ quote
             [] $ let
-                add3 $ fn (a b c) + a b c
-              memof1-call-by :demo add3 1 2 3
-          :schema $ quote $ Fn K AnyFn (& Dynamic) (-> Dynamic) (:generics K) (:features :state) (:open :reflect)
+                sum-boxed $ fn (& xs)
+                  hint-fn $ Fn (& Any) (-> Any)
+                  any:box $ foldl xs 0 $ fn (acc item)
+                    hint-fn $ Fn Number Any $ -> Number
+                    + acc $ .unwrap-or (any:downcast item Number) 0
+              memof1-call-by (any:box :demo) sum-boxed (any:box 1) (any:box 2) (any:box 3)
+          :schema $ quote $ Fn Any
+            Fn (& Any) (-> Any)
+            & Any
+            -> Any
+            :features :erased-cache :state
           :tests $ [] $ %{} 'TestEntry (:name |keyed-cache-and-nil-bypass)
             :code $ quote $ do
               reset! memof.once/*keyed-call-caches $ {}
@@ -423,91 +517,183 @@
               reset! memof.once/*memo-frame-active? false
               let
                   *calls $ ref 0
-                  add3 $ fn (a b c) (swap! *calls inc) (+ a b c)
-                is $ &= 6 $ memof.once/memof1-call-by :a add3 1 2 3
-                is $ &= 6 $ memof.once/memof1-call-by :a add3 1 2 3
-                is $ &= 6 $ memof.once/memof1-call-by nil add3 1 2 3
+                  add3 $ fn (& xs)
+                    hint-fn $ Fn (& Any) (-> Any)
+                    swap! *calls inc
+                    any:box $ foldl xs 0 $ fn (acc item)
+                      hint-fn $ Fn Number Any $ -> Number
+                      + acc $ .unwrap-or (any:downcast item Number) 0
+                is $ = (Some 6)
+                  any:downcast
+                    memof.once/memof1-call-by (any:box :a) add3 (any:box 1) (any:box 2) (any:box 3)
+                    , Number
+                is $ = (Some 6)
+                  any:downcast
+                    memof.once/memof1-call-by (any:box :a) add3 (any:box 1) (any:box 2) (any:box 3)
+                    , Number
+                is $ = (Some 6)
+                  any:downcast
+                    memof.once/memof1-call-by (any:box nil) add3 (any:box 1) (any:box 2) (any:box 3)
+                    , Number
                 is $ &= 2 @*calls
             :tags $ #{} :core :unit
         'memof1-call-nullary $ %{} 'CodeEntry
           :doc "|Memoize a zero-argument callback and preserve its return type R. Shares the single-slot cache and clearing with memof1-call."
           :code $ quote $ defn memof1-call-nullary (f)
-            unsafe-coerce (memof1-call f) 'R
+            memof1-call-with-args f ([])
+              fn ()
+                hint-fn $ Fn $ -> Any
+                f
           :examples $ []
           :schema $ quote $ Fn
-            Fn $ -> R
-            -> R
-            :generics R
+            Fn $ -> Any
+            -> Any
             :features :erased-cache :state
           :tests $ [] $ %{} 'TestEntry (:name |preserves-typed-return-and-shares-cache)
             :code $ quote $ do
               reset! *singleton-call-caches $ {}
               let
                   calls $ ref 0
-                  make-label $ fn ()
-                    hint-fn $ Fn $ -> String
+                  make-label $ fn (& _xs)
+                    hint-fn $ Fn (& Any) (-> Any)
                     swap! calls inc
-                    , |label
-                assert= |label $ memof1-call make-label
-                assert= |label $ assert-type (memof1-call-nullary make-label) String
+                    any:box |label
+                assert= (Some |label)
+                  any:downcast (memof1-call make-label) String
+                assert= (Some |label)
+                  any:downcast (memof1-call-nullary make-label) String
                 assert= 1 @calls
                 clear-memof1-function! make-label
-                assert= |label $ memof1-call-nullary make-label
-                assert= |label $ memof1-call make-label
+                assert= (Some |label)
+                  any:downcast (memof1-call-nullary make-label) String
+                assert= (Some |label)
+                  any:downcast (memof1-call make-label) String
                 assert= 2 @calls
             :tags $ #{} :core :unit
         'memof1-call-unary $ %{} 'CodeEntry
           :doc "|Memoize one argument while preserving Fn<A,R> -> R. Reuses the existing function/argument single-slot cache; the trusted cache-return restoration stays inside Memof."
           :code $ quote $ defn memof1-call-unary (f arg)
-            unsafe-coerce (memof1-call f arg) 'R
+            memof1-call-with-args f ([] arg)
+              fn ()
+                hint-fn $ Fn $ -> Any
+                f arg
           :examples $ []
           :schema $ quote $ Fn
-            Fn A $ -> R
-            , A (-> R) (:generics A R) (:features :erased-cache :state)
+            Fn Any $ -> Any
+            , Any (-> Any) (:features :erased-cache :state)
           :tests $ []
             %{} 'TestEntry (:name |preserves-callback-return)
-              :code $ quote $ is
-                &= 3 $ memof.once/memof1-call-unary inc 2
+              :code $ quote $ let
+                  inc-boxed $ fn (x)
+                    hint-fn $ Fn Any $ -> Any
+                    any:box $ inc $ .unwrap-or (any:downcast x Number) 0
+                is $ = (Some 3)
+                  any:downcast
+                    memof.once/memof1-call-unary inc-boxed $ any:box 2
+                    , Number
               :tags $ #{} :unit
             %{} 'TestEntry (:name |shares-cache-clearing-and-argument-replacement)
-              :code $ quote $ let
-                  f $ fn (value)
-                    hint-fn $ Fn Number $ -> (Ref Number)
-                    ref value
-                  direct $ memof.once/memof1-call-unary f 2
-                assert= 2 @direct
-                reset! direct 9
+              :code $ quote $ do (memof.once/reset-memof1-caches!)
                 let
-                    hit $ memof.once/memof1-call-unary f 2
-                  assert= 9 @hit
-                  assert= direct $ memof.once/memof1-call f 2
-                let
-                    changed $ memof.once/memof1-call-unary f 3
-                  assert= 3 @changed
-                memof.once/clear-memof1-function! f
-                let
-                    cleared $ memof.once/memof1-call-unary f 2
-                  assert= 2 @cleared
+                    *calls $ ref 0
+                    f $ fn (& xs)
+                      hint-fn $ Fn (& Any) (-> Any)
+                      swap! *calls inc
+                      let
+                          v $ .unwrap-or
+                            .and-then (first xs)
+                              fn (x) (any:downcast x Number)
+                            , 0
+                        any:box $ * v 10
+                  assert= (Some 20)
+                    any:downcast
+                      memof.once/memof1-call-unary f $ any:box 2
+                      , Number
+                  assert= (Some 20)
+                    any:downcast
+                      memof.once/memof1-call-unary f $ any:box 2
+                      , Number
+                  assert= (Some 20)
+                    any:downcast
+                      memof.once/memof1-call f $ any:box 2
+                      , Number
+                  assert= 1 @*calls
+                  assert= (Some 30)
+                    any:downcast
+                      memof.once/memof1-call-unary f $ any:box 3
+                      , Number
+                  assert= 2 @*calls
+                  memof.once/clear-memof1-function! f
+                  assert= (Some 20)
+                    any:downcast
+                      memof.once/memof1-call-unary f $ any:box 2
+                      , Number
+                  assert= 3 @*calls
               :tags $ #{} :unit
+        'memof1-call-with-args $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn memof1-call-with-args (f args compute)
+            match
+              .and-then (read-singleton-entry @*singleton-call-caches f)
+                fn (entry)
+                  hint-fn $ Fn (MemoEntry Any Any)
+                    -> $ Option $ MemoEntry Any Any
+                  if
+                    &= args $ :args entry
+                    Some entry
+                    , None
+              (:some entry) (:value entry)
+              (:none)
+                let
+                    ret $ compute
+                    cache-entry $ MemoEntry :args args :value ret
+                  swap! *singleton-call-caches put-singleton-entry f cache-entry
+                  , ret
+          :examples $ []
+          :schema $ quote $ Fn AnyFn (List Any)
+            Fn $ -> Any
+            -> Any
+            :features :erased-cache :state
+            :open :reflect
+        'memof1-once-or-put! $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn memof1-once-or-put! (key compute)
+            match (calcit.core/get @*once-caches key)
+              (:some v) v
+              (:none)
+                let
+                    result $ compute
+                  swap! *once-caches
+                    fn (cache k v)
+                      hint-fn $ Fn (Map Any Any) Any Any $ -> (Map Any Any)
+                      .assoc cache k v
+                    , key result
+                  , result
+          :examples $ []
+          :schema $ quote $ Fn Any
+            Fn $ -> Any
+            -> Any
+            :features :erased-cache :state
         'put-keyed-entry $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn put-keyed-entry (cache f key entry)
             let
                 by-key $ if (contains? cache f)
                   .unwrap $ get cache f
-                  assert-type (&{}) (Map K MemoEntry)
+                  assert-type (&{})
+                    Map K $ MemoEntry A V
               .assoc cache f $ .assoc by-key key entry
           :examples $ []
           :schema $ quote $ Fn
-            Map F $ Map K MemoEntry
-            , F K MemoEntry
-              -> $ Map F $ Map K MemoEntry
-              :generics F K
+            Map F $ Map K $ MemoEntry A V
+            , F K (MemoEntry A V)
+              -> $ Map F $ Map K (MemoEntry A V)
+              :generics F K A V
         'put-singleton-entry $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn put-singleton-entry (cache f entry) (.assoc cache f entry)
           :examples $ []
-          :schema $ quote $ Fn (Map F MemoEntry) F MemoEntry
-            -> $ Map F MemoEntry
-            :generics F
+          :schema $ quote $ Fn
+            Map F $ MemoEntry A V
+            , F (MemoEntry A V)
+              -> $ Map F $ MemoEntry A V
+              :generics F A V
         'read-keyed-entry $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-keyed-entry (cache f key)
             match (get cache f)
@@ -515,16 +701,18 @@
               (:none) None
           :examples $ []
           :schema $ quote $ Fn
-            Map F $ Map K MemoEntry
+            Map F $ Map K $ MemoEntry A V
             , F K
-              -> $ Option MemoEntry
-              :generics F K
+              -> $ Option $ MemoEntry A V
+              :generics F K A V
         'read-singleton-entry $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-singleton-entry (cache f) (get cache f)
           :examples $ []
-          :schema $ quote $ Fn (Map F MemoEntry) F
-            -> $ Option MemoEntry
-            :generics F
+          :schema $ quote $ Fn
+            Map F $ MemoEntry A V
+            , F
+              -> $ Option $ MemoEntry A V
+              :generics F A V
         'reset-memof1-caches! $ %{} 'CodeEntry
           :doc "|Reset all memoization caches and leave frame-managed memoization inactive."
           :code $ quote $ defn reset-memof1-caches! ()

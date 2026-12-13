@@ -1,11 +1,11 @@
 # Each budget lists occurrence kind, intent, maximum count and allowed coverage.
 def limits: {
-  "memof.anchor/*anchor-states": ["schema-dynamic", "unresolved", 2, "partial"],
+  "memof.anchor/*anchor-states": ["schema-dynamic", "intentional-open", 2, "partial"],
   "memof.anchor/anchor-state": ["schema-dynamic", "intentional-open", 3, "full"],
-  "memof.once/*frame-keyed-call-caches": ["schema-dynamic", "unresolved", 1, "partial"],
-  "memof.once/*keyed-call-caches": ["schema-dynamic", "unresolved", 1, "partial"],
-  "memof.once/*once-caches": ["schema-dynamic", "unresolved", 2, "partial"],
-  "memof.once/*singleton-call-caches": ["schema-open", "unresolved", 0, "partial"],
+  "memof.once/*frame-keyed-call-caches": ["schema-dynamic", "intentional-open", 3, "partial"],
+  "memof.once/*keyed-call-caches": ["schema-dynamic", "intentional-open", 3, "partial"],
+  "memof.once/*once-caches": ["schema-dynamic", "intentional-open", 2, "partial"],
+  "memof.once/*singleton-call-caches": ["schema-dynamic", "intentional-open", 2, "partial"],
   "memof.once/memof1-as": ["schema-dynamic", "intentional-macro-syntax", 1, "partial"],
   "memof.once/memof1-call": ["schema-dynamic", "intentional-open", 2, "full"],
   "memof.once/memof1-call-by": ["schema-dynamic", "intentional-open", 2, "full"],
@@ -29,7 +29,7 @@ def limits: {
       and all(.[]; .kind == $limit[0] and .intent == $limit[1]))
       and ($open | length <= 1 and all(.[];
         if (["memof.once/*frame-keyed-call-caches", "memof.once/*keyed-call-caches", "memof.once/*singleton-call-caches"] | index($id)) != null then
-          .intent == "unresolved" and .detail == "schema-open:AnyFn:root:ref-item:map-key"
+          .intent == "intentional-open" and .detail == "schema-open:AnyFn:root:ref-item:map-key:open=cache"
         elif (["memof.once/clear-memof1-function!", "memof.once/memof1-call", "memof.once/memof1-call-by"] | index($id)) != null then
           .intent == "intentional-open" and .detail == "schema-open:AnyFn:arg:open=reflect"
         else false end)))

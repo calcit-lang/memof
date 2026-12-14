@@ -14,7 +14,7 @@
           :doc "|Global atom storing all anchor states, mapping paths to their values"
           :code $ quote $ defref *anchor-states ({})
           :examples $ []
-          :schema $ quote $ Ref (Map Any Any)
+          :schema $ quote $ Ref (Map Any Any) (:open :cache)
         'StateAnchor $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def StateAnchor StateAnchorShape
           :examples $ []
@@ -197,16 +197,16 @@
     'memof.once $ %{} 'FileEntry
       :defs $ {}
         '*frame-keyed-call-caches $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defref *frame-keyed-call-caches ({})
+          :code $ quote $ defref *frame-keyed-call-caches ([])
           :examples $ []
           :schema $ quote $ Ref
-            Map AnyFn $ Map Any $ MemoEntry Any Any
+            List $ KeyedSlot AnyFn Any Any Any
             :open :cache
         '*keyed-call-caches $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defref *keyed-call-caches ({})
+          :code $ quote $ defref *keyed-call-caches ([])
           :examples $ []
           :schema $ quote $ Ref
-            Map AnyFn $ Map Any $ MemoEntry Any Any
+            List $ KeyedSlot AnyFn Any Any Any
             :open :cache
         '*memo-frame-active? $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *memo-frame-active? false
@@ -215,30 +215,40 @@
         '*once-caches $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *once-caches ({})
           :examples $ []
-          :schema $ quote $ Ref (Map Any Any)
+          :schema $ quote $ Ref (Map Any Any) (:open :cache)
         '*singleton-call-caches $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defref *singleton-call-caches ({})
+          :code $ quote $ defref *singleton-call-caches ([])
           :examples $ []
           :schema $ quote $ Ref
-            Map AnyFn $ MemoEntry Any Any
+            List $ SingletonSlot AnyFn Any Any
             :open :cache
+        'KeyedSlot $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstruct KeyedSlot (:generics F K A V) (:fn F)
+            :entries $ Map K $ MemoEntry A V
+          :examples $ []
+          :schema $ quote StructDef
         'MemoEntry $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstruct MemoEntry (:generics A V)
             :args $ List A
             :value V
           :examples $ []
           :schema $ quote StructDef
+        'SingletonSlot $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstruct SingletonSlot (:generics F A V) (:fn F)
+            :entry $ MemoEntry A V
+          :examples $ []
+          :schema $ quote StructDef
         'begin-memof1-frame! $ %{} 'CodeEntry
           :doc "|Start a frame-managed keyed memoization frame for memof1-call-by. Call finish-memof1-frame! after all memoized calls for the frame."
           :code $ quote $ defn begin-memof1-frame! ()
-            reset! *frame-keyed-call-caches $ {}
+            reset! *frame-keyed-call-caches $ []
             reset! *memo-frame-active? true
             , &unit
           :examples $ [] $ quote (do memof.once/begin-memof1-frame! memof.once/finish-memof1-frame!)
           :schema $ quote $ Fn (-> Unit) (:features :state)
         'clear-memof1-function! $ %{} 'CodeEntry
           :doc "|Clear singleton, persistent keyed, and current-frame memo entries associated with one function identity."
-          :code $ quote $ defn clear-memof1-function! (f) (swap! *singleton-call-caches &map:dissoc f) (swap! *keyed-call-caches &map:dissoc f) (swap! *frame-keyed-call-caches &map:dissoc f) &unit
+          :code $ quote $ defn clear-memof1-function! (f) (swap! *singleton-call-caches remove-singleton-entry f) (swap! *keyed-call-caches remove-keyed-entry f) (swap! *frame-keyed-call-caches remove-keyed-entry f) &unit
           :examples $ [] $ quote
             let
                 f $ fn (x) (+ x 1)
@@ -249,7 +259,7 @@
           :code $ quote $ defn finish-memof1-frame! ()
             if @*memo-frame-active? $ reset! *keyed-call-caches @*frame-keyed-call-caches
             reset! *memo-frame-active? false
-            reset! *frame-keyed-call-caches $ {}
+            reset! *frame-keyed-call-caches $ []
             , &unit
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :state)
@@ -327,7 +337,7 @@
           :tests $ []
             %{} 'TestEntry (:name |memoizes-matching-call)
               :code $ quote $ do
-                reset! memof.once/*singleton-call-caches $ {}
+                reset! memof.once/*singleton-call-caches $ []
                 let
                     sum-boxed $ fn (& xs)
                       hint-fn $ Fn (& Any) (-> Any)
@@ -512,8 +522,8 @@
             :features :erased-cache :state
           :tests $ [] $ %{} 'TestEntry (:name |keyed-cache-and-nil-bypass)
             :code $ quote $ do
-              reset! memof.once/*keyed-call-caches $ {}
-              reset! memof.once/*frame-keyed-call-caches $ {}
+              reset! memof.once/*keyed-call-caches $ []
+              reset! memof.once/*frame-keyed-call-caches $ []
               reset! memof.once/*memo-frame-active? false
               let
                   *calls $ ref 0
@@ -551,7 +561,7 @@
             :features :erased-cache :state
           :tests $ [] $ %{} 'TestEntry (:name |preserves-typed-return-and-shares-cache)
             :code $ quote $ do
-              reset! *singleton-call-caches $ {}
+              reset! *singleton-call-caches $ []
               let
                   calls $ ref 0
                   make-label $ fn (& _xs)
@@ -675,50 +685,120 @@
         'put-keyed-entry $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn put-keyed-entry (cache f key entry)
             let
-                by-key $ if (contains? cache f)
-                  .unwrap $ get cache f
-                  assert-type (&{})
-                    Map K $ MemoEntry A V
-              .assoc cache f $ .assoc by-key key entry
+                existing $ foldl cache
+                  assert-type None $ Option $ Map K (MemoEntry A V)
+                  fn (acc slot)
+                    hint-fn $ Fn
+                      Option $ Map K $ MemoEntry A V
+                      KeyedSlot F K A V
+                      -> $ Option $ Map K (MemoEntry A V)
+                    match acc
+                      (:some _) acc
+                      (:none)
+                        if
+                          &= (:fn slot) f
+                          Some $ :entries slot
+                          , None
+                by-key $ match existing
+                  (:some m) m
+                  (:none)
+                    assert-type (&{})
+                      Map K $ MemoEntry A V
+                rest-slots $ filter cache $ fn (slot)
+                  hint-fn $ Fn (KeyedSlot F K A V) (-> Bool)
+                  not $ &= (:fn slot) f
+              append rest-slots $ KeyedSlot :fn f :entries $ .assoc by-key key entry
           :examples $ []
           :schema $ quote $ Fn
-            Map F $ Map K $ MemoEntry A V
+            List $ KeyedSlot F K A V
             , F K (MemoEntry A V)
-              -> $ Map F $ Map K (MemoEntry A V)
+              -> $ List $ KeyedSlot F K A V
               :generics F K A V
         'put-singleton-entry $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn put-singleton-entry (cache f entry) (.assoc cache f entry)
+          :code $ quote $ defn put-singleton-entry (cache f entry)
+            let
+                rest-slots $ filter cache $ fn (slot)
+                  hint-fn $ Fn (SingletonSlot F A V) (-> Bool)
+                  not $ &= (:fn slot) f
+              append rest-slots $ SingletonSlot :fn f :entry entry
           :examples $ []
           :schema $ quote $ Fn
-            Map F $ MemoEntry A V
+            List $ SingletonSlot F A V
             , F (MemoEntry A V)
-              -> $ Map F $ MemoEntry A V
+              -> $ List $ SingletonSlot F A V
               :generics F A V
         'read-keyed-entry $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-keyed-entry (cache f key)
-            match (get cache f)
-              (:some by-key) (get by-key key)
-              (:none) None
+            foldl cache
+              assert-type None $ Option $ MemoEntry A V
+              fn (acc slot)
+                hint-fn $ Fn
+                  Option $ MemoEntry A V
+                  KeyedSlot F K A V
+                  -> $ Option $ MemoEntry A V
+                match acc
+                  (:some _) acc
+                  (:none)
+                    if
+                      &= (:fn slot) f
+                      get (:entries slot) key
+                      , None
           :examples $ []
           :schema $ quote $ Fn
-            Map F $ Map K $ MemoEntry A V
+            List $ KeyedSlot F K A V
             , F K
               -> $ Option $ MemoEntry A V
               :generics F K A V
         'read-singleton-entry $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn read-singleton-entry (cache f) (get cache f)
+          :code $ quote $ defn read-singleton-entry (cache f)
+            foldl cache
+              assert-type None $ Option $ MemoEntry A V
+              fn (acc slot)
+                hint-fn $ Fn
+                  Option $ MemoEntry A V
+                  SingletonSlot F A V
+                  -> $ Option $ MemoEntry A V
+                match acc
+                  (:some _) acc
+                  (:none)
+                    if
+                      &= (:fn slot) f
+                      Some $ :entry slot
+                      , None
           :examples $ []
           :schema $ quote $ Fn
-            Map F $ MemoEntry A V
+            List $ SingletonSlot F A V
             , F
               -> $ Option $ MemoEntry A V
+              :generics F A V
+        'remove-keyed-entry $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn remove-keyed-entry (cache f)
+            filter cache $ fn (slot)
+              hint-fn $ Fn (KeyedSlot F K A V) (-> Bool)
+              not $ &= (:fn slot) f
+          :examples $ []
+          :schema $ quote $ Fn
+            List $ KeyedSlot F K A V
+            , F
+              -> $ List $ KeyedSlot F K A V
+              :generics F K A V
+        'remove-singleton-entry $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn remove-singleton-entry (cache f)
+            filter cache $ fn (slot)
+              hint-fn $ Fn (SingletonSlot F A V) (-> Bool)
+              not $ &= (:fn slot) f
+          :examples $ []
+          :schema $ quote $ Fn
+            List $ SingletonSlot F A V
+            , F
+              -> $ List $ SingletonSlot F A V
               :generics F A V
         'reset-memof1-caches! $ %{} 'CodeEntry
           :doc "|Reset all memoization caches and leave frame-managed memoization inactive."
           :code $ quote $ defn reset-memof1-caches! ()
-            reset! *singleton-call-caches $ {}
-            reset! *keyed-call-caches $ {}
-            reset! *frame-keyed-call-caches $ {}
+            reset! *singleton-call-caches $ []
+            reset! *keyed-call-caches $ []
+            reset! *frame-keyed-call-caches $ []
             reset! *memo-frame-active? false
             reset! *once-caches $ {}
             , &unit

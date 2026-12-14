@@ -28,7 +28,7 @@ def limits: {
         and ($uc | length <= $limit[1])
         and ($open | length <= 1 and all(.[];
           if (["memof.once/*frame-keyed-call-caches", "memof.once/*keyed-call-caches", "memof.once/*singleton-call-caches"] | index($id)) != null then
-            .intent == "intentional-open" and .detail == "schema-open:AnyFn:root:ref-item:map-key:open=cache"
+            .intent == "intentional-open" and .detail == "schema-open:AnyFn:root:ref-item:list-item:type-arg:open=cache"
           elif (["memof.once/clear-memof1-function!", "memof.once/memof1-call-with-args"] | index($id)) != null then
             .intent == "intentional-open" and .detail == "schema-open:AnyFn:arg:open=reflect"
           else false end))))

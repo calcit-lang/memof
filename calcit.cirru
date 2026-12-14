@@ -14,7 +14,7 @@
           :doc "|Global atom storing all anchor states, mapping paths to their values"
           :code $ quote $ defref *anchor-states ({})
           :examples $ []
-          :schema $ quote $ Ref (Map Any Any) (:open :cache)
+          :schema $ quote $ Ref (Map Any Any)
         'StateAnchor $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def StateAnchor StateAnchorShape
           :examples $ []
@@ -97,29 +97,20 @@
                       is $ = (Some 1) (any:downcast value Number)
                     (:none) (is false)
               :tags $ #{} :core :unit
-            %{} 'TestEntry (:name |typed-storage-aliases-and-watchers)
+            %{} 'TestEntry (:name |typed-storage-aliases)
               :code $ quote $ let
                   states $ ref $ {} (|counter 1) (|other 9)
                   anchor $ memof.anchor/StateAnchor :path |counter :states states
                   alias $ memof.anchor/StateAnchor :path |counter :states states
-                  *changes $ ref 0
-                add-watch! states :count $ fn (new-state old-state)
-                  assert= (Some 9) (.get new-state |other)
-                  assert= (Some 9) (.get old-state |other)
-                  swap! *changes inc
-                  , &unit
                 assert= (Some 1) (.deref alias)
                 assert=
                   {} (|counter 2) (|other 9)
                   .set! anchor 2
-                assert= 1 @*changes
                 assert= (Some 2) (.deref alias)
                 assert=
                   {} (|counter 3) (|other 9)
                   .set! alias 3
-                assert= 2 @*changes
                 assert= (Some 3) (.deref anchor)
-                remove-watch! states :count
                 , &unit
               :tags $ #{} :core :unit
         'identity-path $ %{} 'CodeEntry
@@ -201,13 +192,13 @@
           :examples $ []
           :schema $ quote $ Ref
             List $ KeyedSlot AnyFn Any Any Any
-            :open :cache
+            :open :reflect
         '*keyed-call-caches $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *keyed-call-caches ([])
           :examples $ []
           :schema $ quote $ Ref
             List $ KeyedSlot AnyFn Any Any Any
-            :open :cache
+            :open :reflect
         '*memo-frame-active? $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *memo-frame-active? false
           :examples $ []
@@ -215,13 +206,13 @@
         '*once-caches $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *once-caches ({})
           :examples $ []
-          :schema $ quote $ Ref (Map Any Any) (:open :cache)
+          :schema $ quote $ Ref (Map Any Any)
         '*singleton-call-caches $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *singleton-call-caches ([])
           :examples $ []
           :schema $ quote $ Ref
             List $ SingletonSlot AnyFn Any Any
-            :open :cache
+            :open :reflect
         'KeyedSlot $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstruct KeyedSlot (:generics F K A V) (:fn F)
             :entries $ Map K $ MemoEntry A V

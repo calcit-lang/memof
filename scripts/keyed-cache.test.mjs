@@ -40,15 +40,15 @@ test('matching key/function/arguments reuse the cached result', () => {
   assert.equal(calls, 3);
 });
 
-test('nil keys bypass caching while falsey results remain cached', () => {
+test('unit keys bypass caching while falsey results remain cached', () => {
   for (const result of [null, false, 0, '']) {
     reset();
     let calls = 0;
     const f = () => { calls++; return result; };
     assert.equal(memo('key', f), result);
     assert.equal(memo('key', f), result);
-    memo(null, f);
-    memo(null, f);
+    memo(undefined, f);
+    memo(undefined, f);
     assert.equal(calls, 3);
   }
 });

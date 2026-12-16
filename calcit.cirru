@@ -315,14 +315,14 @@
               :tags $ #{} :core :unit
         'memof1-call $ %{} 'CodeEntry
           :doc "|Memoize a function call by function and its full argument list."
-          :code $ quote $ defn memof1-call (f & args)
+          :code $ quote $ defn memof1-call (f args)
             memof1-call-with-args f args $ fn ()
               hint-fn $ Fn $ -> Any
-              f & args
+              f args
           :examples $ []
           :schema $ quote $ Fn
-            Fn (& Any) (-> Any)
-            & Any
+            Fn (List Any) (-> Any)
+            List Any
             -> Any
             :features :erased-cache :state
           :tests $ []
@@ -330,51 +330,51 @@
               :code $ quote $ do
                 reset! memof.once/*singleton-call-caches $ []
                 let
-                    sum-boxed $ fn (& xs)
-                      hint-fn $ Fn (& Any) (-> Any)
+                    sum-boxed $ fn (xs)
+                      hint-fn $ Fn (List Any) (-> Any)
                       any:box $ foldl xs 0 $ fn (acc item)
                         hint-fn $ Fn Number Any $ -> Number
                         + acc $ .unwrap-or (any:downcast item Number) 0
                   is $ = (Some 6)
                     any:downcast
-                      memof.once/memof1-call sum-boxed (any:box 1) (any:box 2) (any:box 3)
+                      memof.once/memof1-call sum-boxed $ [] (any:box 1) (any:box 2) (any:box 3)
                       , Number
                   is $ = (Some 6)
                     any:downcast
-                      memof.once/memof1-call sum-boxed (any:box 1) (any:box 2) (any:box 3)
+                      memof.once/memof1-call sum-boxed $ [] (any:box 1) (any:box 2) (any:box 3)
                       , Number
               :tags $ #{} :core :unit
             %{} 'TestEntry (:name |reuses-same-callable-and-replaces-arguments)
               :code $ quote $ do (memof.once/reset-memof1-caches!)
                 let
                     *calls $ ref 0
-                    add3 $ fn (& xs)
-                      hint-fn $ Fn (& Any) (-> Any)
+                    add3 $ fn (xs)
+                      hint-fn $ Fn (List Any) (-> Any)
                       swap! *calls inc
                       any:box $ foldl xs 0 $ fn (acc item)
                         hint-fn $ Fn Number Any $ -> Number
                         + acc $ .unwrap-or (any:downcast item Number) 0
                   assert= (Some 6)
                     any:downcast
-                      memof.once/memof1-call add3 (any:box 1) (any:box 2) (any:box 3)
+                      memof.once/memof1-call add3 $ [] (any:box 1) (any:box 2) (any:box 3)
                       , Number
                   assert= (Some 6)
                     any:downcast
-                      memof.once/memof1-call add3 (any:box 1) (any:box 2) (any:box 3)
+                      memof.once/memof1-call add3 $ [] (any:box 1) (any:box 2) (any:box 3)
                       , Number
                   assert= 1 @*calls
                   assert= (Some 7)
                     any:downcast
-                      memof.once/memof1-call add3 (any:box 1) (any:box 2) (any:box 4)
+                      memof.once/memof1-call add3 $ [] (any:box 1) (any:box 2) (any:box 4)
                       , Number
                   assert= (Some 7)
                     any:downcast
-                      memof.once/memof1-call add3 (any:box 1) (any:box 2) (any:box 4)
+                      memof.once/memof1-call add3 $ [] (any:box 1) (any:box 2) (any:box 4)
                       , Number
                   assert= 2 @*calls
                   assert= (Some 6)
                     any:downcast
-                      memof.once/memof1-call add3 (any:box 1) (any:box 2) (any:box 3)
+                      memof.once/memof1-call add3 $ [] (any:box 1) (any:box 2) (any:box 3)
                       , Number
                   assert= 3 @*calls
               :tags $ #{} :core :unit
@@ -383,8 +383,8 @@
                 let
                     *inc-calls $ ref 0
                     *double-calls $ ref 0
-                    f-inc $ fn (& xs)
-                      hint-fn $ Fn (& Any) (-> Any)
+                    f-inc $ fn (xs)
+                      hint-fn $ Fn (List Any) (-> Any)
                       swap! *inc-calls inc
                       let
                           n $ .unwrap-or
@@ -392,8 +392,8 @@
                               fn (x) (any:downcast x Number)
                             , 0
                         any:box $ + n 1
-                    f-double $ fn (& xs)
-                      hint-fn $ Fn (& Any) (-> Any)
+                    f-double $ fn (xs)
+                      hint-fn $ Fn (List Any) (-> Any)
                       swap! *double-calls inc
                       let
                           n $ .unwrap-or
@@ -403,19 +403,19 @@
                         any:box $ * n 2
                   assert= (Some 3)
                     any:downcast
-                      memof.once/memof1-call f-inc $ any:box 2
+                      memof.once/memof1-call f-inc $ [] $ any:box 2
                       , Number
                   assert= (Some 4)
                     any:downcast
-                      memof.once/memof1-call f-double $ any:box 2
+                      memof.once/memof1-call f-double $ [] $ any:box 2
                       , Number
                   assert= (Some 3)
                     any:downcast
-                      memof.once/memof1-call f-inc $ any:box 2
+                      memof.once/memof1-call f-inc $ [] $ any:box 2
                       , Number
                   assert= (Some 4)
                     any:downcast
-                      memof.once/memof1-call f-double $ any:box 2
+                      memof.once/memof1-call f-double $ [] $ any:box 2
                       , Number
                   assert= 1 @*inc-calls
                   assert= 1 @*double-calls
@@ -435,22 +435,20 @@
             :code $ quote $ do (reset-memof1-caches!)
               let
                   calls $ ref 0
-                  label $ fn (& xs)
-                    hint-fn $ Fn (& Any) (-> Any)
+                  label $ fn (name-arg active-arg)
+                    hint-fn $ Fn Any Any $ -> Any
                     swap! calls inc
                     let
-                        name $ .unwrap-or
-                          .and-then (nth xs 0)
-                            fn (x) (any:downcast x String)
-                          , |
-                        active? $ .unwrap-or
-                          .and-then (nth xs 1)
-                            fn (x) (any:downcast x Bool)
-                          , false
+                        name $ .unwrap-or (any:downcast name-arg String) |
+                        active? $ .unwrap-or (any:downcast active-arg Bool) false
                       any:box $ if active? name |inactive
                 assert= (Some |demo)
                   any:downcast
-                    memof1-call label (any:box |demo) (any:box true)
+                    memof1-call-with-args label
+                      [] (any:box |demo) (any:box true)
+                      fn ()
+                        hint-fn $ Fn $ -> Any
+                        label (any:box |demo) (any:box true)
                     , String
                 assert= (Some |demo)
                   any:downcast
@@ -463,19 +461,23 @@
                     , String
                 assert= (Some |inactive)
                   any:downcast
-                    memof1-call label (any:box |demo) (any:box false)
+                    memof1-call-with-args label
+                      [] (any:box |demo) (any:box false)
+                      fn ()
+                        hint-fn $ Fn $ -> Any
+                        label (any:box |demo) (any:box false)
                     , String
                 assert= 2 @calls
             :tags $ #{} :core :unit
         'memof1-call-by $ %{} 'CodeEntry
           :doc "|Memoize a keyed function call. The cache identity is function, key, and full argument list. A nil key bypasses memoization. When a memo frame is active, entries are collected for that frame and inactive keys are pruned at finish-memof1-frame!."
-          :code $ quote $ defn memof1-call-by (key f & args)
+          :code $ quote $ defn memof1-call-by (key f args)
             if
               or (&= key &unit)
                 match (any:downcast key Unit)
                   (:some _) true
                   (:none) false
-              f & args
+              f args
               let
                   cached-entry $ match (read-keyed-entry @*frame-keyed-call-caches f key)
                     (:some entry) (Some entry)
@@ -488,27 +490,27 @@
                         do (swap! *frame-keyed-call-caches put-keyed-entry f key entry) (:value entry)
                         :value entry
                       let
-                          ret $ f & args
+                          ret $ f args
                           next-entry $ MemoEntry :args args :value ret
                         if @*memo-frame-active? (swap! *frame-keyed-call-caches put-keyed-entry f key next-entry) (swap! *keyed-call-caches put-keyed-entry f key next-entry)
                         , ret
                   (:none)
                     let
-                        ret $ f & args
+                        ret $ f args
                         next-entry $ MemoEntry :args args :value ret
                       if @*memo-frame-active? (swap! *frame-keyed-call-caches put-keyed-entry f key next-entry) (swap! *keyed-call-caches put-keyed-entry f key next-entry)
                       , ret
           :examples $ [] $ quote
             [] $ let
-                sum-boxed $ fn (& xs)
-                  hint-fn $ Fn (& Any) (-> Any)
+                sum-boxed $ fn (xs)
+                  hint-fn $ Fn (List Any) (-> Any)
                   any:box $ foldl xs 0 $ fn (acc item)
                     hint-fn $ Fn Number Any $ -> Number
                     + acc $ .unwrap-or (any:downcast item Number) 0
-              memof1-call-by (any:box :demo) sum-boxed (any:box 1) (any:box 2) (any:box 3)
+              memof1-call-by (any:box :demo) sum-boxed $ [] (any:box 1) (any:box 2) (any:box 3)
           :schema $ quote $ Fn Any
-            Fn (& Any) (-> Any)
-            & Any
+            Fn (List Any) (-> Any)
+            List Any
             -> Any
             :features :erased-cache :state
           :tests $ [] $ %{} 'TestEntry (:name |keyed-cache-and-unit-bypass)
@@ -518,23 +520,23 @@
               reset! memof.once/*memo-frame-active? false
               let
                   *calls $ ref 0
-                  add3 $ fn (& xs)
-                    hint-fn $ Fn (& Any) (-> Any)
+                  add3 $ fn (xs)
+                    hint-fn $ Fn (List Any) (-> Any)
                     swap! *calls inc
                     any:box $ foldl xs 0 $ fn (acc item)
                       hint-fn $ Fn Number Any $ -> Number
                       + acc $ .unwrap-or (any:downcast item Number) 0
                 is $ = (Some 6)
                   any:downcast
-                    memof.once/memof1-call-by (any:box :a) add3 (any:box 1) (any:box 2) (any:box 3)
+                    memof.once/memof1-call-by (any:box :a) add3 $ [] (any:box 1) (any:box 2) (any:box 3)
                     , Number
                 is $ = (Some 6)
                   any:downcast
-                    memof.once/memof1-call-by (any:box :a) add3 (any:box 1) (any:box 2) (any:box 3)
+                    memof.once/memof1-call-by (any:box :a) add3 $ [] (any:box 1) (any:box 2) (any:box 3)
                     , Number
                 is $ = (Some 6)
                   any:downcast
-                    memof.once/memof1-call-by (any:box &unit) add3 (any:box 1) (any:box 2) (any:box 3)
+                    memof.once/memof1-call-by (any:box &unit) add3 $ [] (any:box 1) (any:box 2) (any:box 3)
                     , Number
                 is $ &= 2 @*calls
             :tags $ #{} :core :unit
@@ -555,12 +557,17 @@
               reset! *singleton-call-caches $ []
               let
                   calls $ ref 0
-                  make-label $ fn (& _xs)
-                    hint-fn $ Fn (& Any) (-> Any)
+                  make-label $ fn ()
+                    hint-fn $ Fn $ -> Any
                     swap! calls inc
                     any:box |label
                 assert= (Some |label)
-                  any:downcast (memof1-call make-label) String
+                  any:downcast
+                    memof1-call-with-args make-label ([])
+                      fn ()
+                        hint-fn $ Fn $ -> Any
+                        make-label
+                    , String
                 assert= (Some |label)
                   any:downcast (memof1-call-nullary make-label) String
                 assert= 1 @calls
@@ -568,7 +575,12 @@
                 assert= (Some |label)
                   any:downcast (memof1-call-nullary make-label) String
                 assert= (Some |label)
-                  any:downcast (memof1-call make-label) String
+                  any:downcast
+                    memof1-call-with-args make-label ([])
+                      fn ()
+                        hint-fn $ Fn $ -> Any
+                        make-label
+                    , String
                 assert= 2 @calls
             :tags $ #{} :core :unit
         'memof1-call-unary $ %{} 'CodeEntry
@@ -597,14 +609,11 @@
               :code $ quote $ do (memof.once/reset-memof1-caches!)
                 let
                     *calls $ ref 0
-                    f $ fn (& xs)
-                      hint-fn $ Fn (& Any) (-> Any)
+                    f $ fn (x)
+                      hint-fn $ Fn Any $ -> Any
                       swap! *calls inc
                       let
-                          v $ .unwrap-or
-                            .and-then (first xs)
-                              fn (x) (any:downcast x Number)
-                            , 0
+                          v $ .unwrap-or (any:downcast x Number) 0
                         any:box $ * v 10
                   assert= (Some 20)
                     any:downcast
@@ -616,7 +625,11 @@
                       , Number
                   assert= (Some 20)
                     any:downcast
-                      memof.once/memof1-call f $ any:box 2
+                      memof.once/memof1-call-with-args f
+                        [] $ any:box 2
+                        fn ()
+                          hint-fn $ Fn $ -> Any
+                          f $ any:box 2
                       , Number
                   assert= 1 @*calls
                   assert= (Some 30)

@@ -49,14 +49,14 @@ let
     memof.once :refer $ memof1-call memof1-call-by reset-memof1-caches!
 
 let
-    add3 $ fn (& xs)
-      hint-fn $ Fn (& Any) (-> Any)
+    add3 $ fn (xs)
+      hint-fn $ Fn (List Any) (-> Any)
       any:box $ foldl xs 0 $ fn (acc item)
         hint-fn $ Fn Number Any (-> Number)
         + acc $ .unwrap-or (any:downcast item Number) 0
   do
-    memof.once/memof1-call add3 (any:box 1) (any:box 2) (any:box 3)
-    memof.once/memof1-call-by (any:box :a-unique-key) add3 (any:box 1) (any:box 2) (any:box 3)
+    memof.once/memof1-call add3 $ [] (any:box 1) (any:box 2) (any:box 3)
+    memof.once/memof1-call-by (any:box :a-unique-key) add3 $ [] (any:box 1) (any:box 2) (any:box 3)
     , memof.once/reset-memof1-caches!
 ```
 
@@ -84,16 +84,16 @@ between renders. A `nil` (or boxed `nil`) key always bypasses memoization.
     memof.once :refer $ begin-memof1-frame! finish-memof1-frame! memof1-call-by
 
 let
-    build-item $ fn (& xs)
-      hint-fn $ Fn (& Any) (-> Any)
+    build-item $ fn (xs)
+      hint-fn $ Fn (List Any) (-> Any)
       let
           x $ .unwrap-or (.and-then (first xs) (fn (v) (any:downcast v Number))) 0
         any:box $ + x 1
   do
     memof.once/begin-memof1-frame!
     let
-        first-item $ memof.once/memof1-call-by (any:box :first) build-item (any:box 1)
-        second-item $ memof.once/memof1-call-by (any:box :second) build-item (any:box 2)
+        first-item $ memof.once/memof1-call-by (any:box :first) build-item $ [] (any:box 1)
+        second-item $ memof.once/memof1-call-by (any:box :second) build-item $ [] (any:box 2)
       memof.once/finish-memof1-frame!
       , [] first-item second-item
 ```

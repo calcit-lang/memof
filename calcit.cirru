@@ -77,11 +77,11 @@
                     .deref *a
                     , .none?
                   let
-                      next-nil $ .set! *a $ any:box nil
-                    is $ = 1 $ count next-nil
+                      next-unit $ .set! *a $ any:box &unit
+                    is $ = 1 $ count next-unit
                   match (.deref *a)
                     (:some value)
-                      is $ = (Some nil) (any:downcast value Nil)
+                      is $ = (Some &unit) (any:downcast value Unit)
                     (:none) (is false)
                   let
                       next-one $ .set! *a $ any:box 1
@@ -303,14 +303,14 @@
                   assert= 2 @*key-calls
                   assert= 1 @*computations
                   assert= 42 cache
-                  assert= (Some nil)
+                  assert= (Some &unit)
                     any:downcast
-                      memof.once/memof1-as :cached-nil $ do (swap! *computations inc) nil
-                      , Nil
-                  assert= (Some nil)
+                      memof.once/memof1-as :cached-unit $ do (swap! *computations inc) &unit
+                      , Unit
+                  assert= (Some &unit)
                     any:downcast
-                      memof.once/memof1-as :cached-nil $ do (swap! *computations inc) 9
-                      , Nil
+                      memof.once/memof1-as :cached-unit $ do (swap! *computations inc) 9
+                      , Unit
                   assert= 2 @*computations
               :tags $ #{} :core :unit
         'memof1-call $ %{} 'CodeEntry
@@ -470,34 +470,34 @@
         'memof1-call-by $ %{} 'CodeEntry
           :doc "|Memoize a keyed function call. The cache identity is function, key, and full argument list. A nil key bypasses memoization. When a memo frame is active, entries are collected for that frame and inactive keys are pruned at finish-memof1-frame!."
           :code $ quote $ defn memof1-call-by (key f & args)
-            match (nil->option key)
-              (:none) (f & args)
-              (:some cache-key)
-                match (any:downcast cache-key Nil)
-                  (:some _) (f & args)
+            if
+              or (&= key &unit)
+                match (any:downcast key Unit)
+                  (:some _) true
+                  (:none) false
+              f & args
+              let
+                  cached-entry $ match (read-keyed-entry @*frame-keyed-call-caches f key)
+                    (:some entry) (Some entry)
+                    (:none) (read-keyed-entry @*keyed-call-caches f key)
+                match cached-entry
+                  (:some entry)
+                    if
+                      &= args $ :args entry
+                      if @*memo-frame-active?
+                        do (swap! *frame-keyed-call-caches put-keyed-entry f key entry) (:value entry)
+                        :value entry
+                      let
+                          ret $ f & args
+                          next-entry $ MemoEntry :args args :value ret
+                        if @*memo-frame-active? (swap! *frame-keyed-call-caches put-keyed-entry f key next-entry) (swap! *keyed-call-caches put-keyed-entry f key next-entry)
+                        , ret
                   (:none)
                     let
-                        cached-entry $ match (read-keyed-entry @*frame-keyed-call-caches f cache-key)
-                          (:some entry) (Some entry)
-                          (:none) (read-keyed-entry @*keyed-call-caches f cache-key)
-                      match cached-entry
-                        (:some entry)
-                          if
-                            &= args $ :args entry
-                            if @*memo-frame-active?
-                              do (swap! *frame-keyed-call-caches put-keyed-entry f cache-key entry) (:value entry)
-                              :value entry
-                            let
-                                ret $ f & args
-                                next-entry $ MemoEntry :args args :value ret
-                              if @*memo-frame-active? (swap! *frame-keyed-call-caches put-keyed-entry f cache-key next-entry) (swap! *keyed-call-caches put-keyed-entry f cache-key next-entry)
-                              , ret
-                        (:none)
-                          let
-                              ret $ f & args
-                              next-entry $ MemoEntry :args args :value ret
-                            if @*memo-frame-active? (swap! *frame-keyed-call-caches put-keyed-entry f cache-key next-entry) (swap! *keyed-call-caches put-keyed-entry f cache-key next-entry)
-                            , ret
+                        ret $ f & args
+                        next-entry $ MemoEntry :args args :value ret
+                      if @*memo-frame-active? (swap! *frame-keyed-call-caches put-keyed-entry f key next-entry) (swap! *keyed-call-caches put-keyed-entry f key next-entry)
+                      , ret
           :examples $ [] $ quote
             [] $ let
                 sum-boxed $ fn (& xs)
@@ -511,7 +511,7 @@
             & Any
             -> Any
             :features :erased-cache :state
-          :tests $ [] $ %{} 'TestEntry (:name |keyed-cache-and-nil-bypass)
+          :tests $ [] $ %{} 'TestEntry (:name |keyed-cache-and-unit-bypass)
             :code $ quote $ do
               reset! memof.once/*keyed-call-caches $ []
               reset! memof.once/*frame-keyed-call-caches $ []
@@ -534,7 +534,7 @@
                     , Number
                 is $ = (Some 6)
                   any:downcast
-                    memof.once/memof1-call-by (any:box nil) add3 (any:box 1) (any:box 2) (any:box 3)
+                    memof.once/memof1-call-by (any:box &unit) add3 (any:box 1) (any:box 2) (any:box 3)
                     , Number
                 is $ &= 2 @*calls
             :tags $ #{} :core :unit

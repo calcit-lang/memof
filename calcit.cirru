@@ -22,19 +22,19 @@
         'StateAnchorImpl $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defimpl StateAnchorShape StateAnchorTrait
             .deref $ fn (self)
-              hint-fn $ Fn (StateAnchorShape K V)
+              fn-type $ Fn (StateAnchorShape K V)
                 -> $ Option V
                 :generics K V
               get
                 deref $ :states self
                 :path self
             .set! $ fn (self value)
-              hint-fn $ Fn (StateAnchorShape K V) V
+              fn-type $ Fn (StateAnchorShape K V) V
                 -> $ Map K V
                 :generics K V
               swap! (:states self)
                 fn (states key next-value)
-                  hint-fn $ Fn (Map K V) K V $ -> (Map K V)
+                  fn-type $ Fn (Map K V) K V $ -> (Map K V)
                   .assoc states key next-value
                 :path self
                 , value
@@ -146,7 +146,7 @@
                           raise $ str "|expected a symbol, got: " s0
                           &let
                             get-str $ fn (k)
-                              hint-fn $ Fn String $ -> String
+                              fn-type $ Fn String $ -> String
                               match
                                 get m $ EdnValue :tag k
                                 (:some fv)
@@ -259,7 +259,7 @@
           :code $ quote $ defmacro memof1-as (key v)
             quasiquote $ memof.once/memof1-once-or-put! (any:box ~key)
               fn ()
-                hint-fn $ Fn $ -> Any
+                fn-type $ Fn $ -> Any
                 any:box ~v
           :examples $ []
           :schema $ quote $ Macro Syntax Syntax
@@ -317,7 +317,7 @@
           :doc "|Memoize a function call by function and its full argument list."
           :code $ quote $ defn memof1-call (f args)
             memof1-call-with-args f args $ fn ()
-              hint-fn $ Fn $ -> Any
+              fn-type $ Fn $ -> Any
               f args
           :examples $ []
           :schema $ quote $ Fn
@@ -331,9 +331,9 @@
                 reset! memof.once/*singleton-call-caches $ []
                 let
                     sum-boxed $ fn (xs)
-                      hint-fn $ Fn (List Any) (-> Any)
+                      fn-type $ Fn (List Any) (-> Any)
                       any:box $ foldl xs 0 $ fn (acc item)
-                        hint-fn $ Fn Number Any $ -> Number
+                        fn-type $ Fn Number Any $ -> Number
                         + acc $ .unwrap-or (any:downcast item Number) 0
                   is $ = (Some 6)
                     any:downcast
@@ -349,10 +349,10 @@
                 let
                     *calls $ ref 0
                     add3 $ fn (xs)
-                      hint-fn $ Fn (List Any) (-> Any)
+                      fn-type $ Fn (List Any) (-> Any)
                       swap! *calls inc
                       any:box $ foldl xs 0 $ fn (acc item)
-                        hint-fn $ Fn Number Any $ -> Number
+                        fn-type $ Fn Number Any $ -> Number
                         + acc $ .unwrap-or (any:downcast item Number) 0
                   assert= (Some 6)
                     any:downcast
@@ -384,7 +384,7 @@
                     *inc-calls $ ref 0
                     *double-calls $ ref 0
                     f-inc $ fn (xs)
-                      hint-fn $ Fn (List Any) (-> Any)
+                      fn-type $ Fn (List Any) (-> Any)
                       swap! *inc-calls inc
                       let
                           n $ .unwrap-or
@@ -393,7 +393,7 @@
                             , 0
                         any:box $ + n 1
                     f-double $ fn (xs)
-                      hint-fn $ Fn (List Any) (-> Any)
+                      fn-type $ Fn (List Any) (-> Any)
                       swap! *double-calls inc
                       let
                           n $ .unwrap-or
@@ -425,7 +425,7 @@
           :code $ quote $ defn memof1-call-binary (f first-arg second-arg)
             memof1-call-with-args f ([] first-arg second-arg)
               fn ()
-                hint-fn $ Fn $ -> Any
+                fn-type $ Fn $ -> Any
                 f first-arg second-arg
           :examples $ []
           :schema $ quote $ Fn
@@ -436,7 +436,7 @@
               let
                   calls $ ref 0
                   label $ fn (name-arg active-arg)
-                    hint-fn $ Fn Any Any $ -> Any
+                    fn-type $ Fn Any Any $ -> Any
                     swap! calls inc
                     let
                         name $ .unwrap-or (any:downcast name-arg String) |
@@ -447,7 +447,7 @@
                     memof1-call-with-args label
                       [] (any:box |demo) (any:box true)
                       fn ()
-                        hint-fn $ Fn $ -> Any
+                        fn-type $ Fn $ -> Any
                         label (any:box |demo) (any:box true)
                     , String
                 assert= (Some |demo)
@@ -464,7 +464,7 @@
                     memof1-call-with-args label
                       [] (any:box |demo) (any:box false)
                       fn ()
-                        hint-fn $ Fn $ -> Any
+                        fn-type $ Fn $ -> Any
                         label (any:box |demo) (any:box false)
                     , String
                 assert= 2 @calls
@@ -503,9 +503,9 @@
           :examples $ [] $ quote
             [] $ let
                 sum-boxed $ fn (xs)
-                  hint-fn $ Fn (List Any) (-> Any)
+                  fn-type $ Fn (List Any) (-> Any)
                   any:box $ foldl xs 0 $ fn (acc item)
-                    hint-fn $ Fn Number Any $ -> Number
+                    fn-type $ Fn Number Any $ -> Number
                     + acc $ .unwrap-or (any:downcast item Number) 0
               memof1-call-by (any:box :demo) sum-boxed $ [] (any:box 1) (any:box 2) (any:box 3)
           :schema $ quote $ Fn Any
@@ -521,10 +521,10 @@
               let
                   *calls $ ref 0
                   add3 $ fn (xs)
-                    hint-fn $ Fn (List Any) (-> Any)
+                    fn-type $ Fn (List Any) (-> Any)
                     swap! *calls inc
                     any:box $ foldl xs 0 $ fn (acc item)
-                      hint-fn $ Fn Number Any $ -> Number
+                      fn-type $ Fn Number Any $ -> Number
                       + acc $ .unwrap-or (any:downcast item Number) 0
                 is $ = (Some 6)
                   any:downcast
@@ -545,7 +545,7 @@
           :code $ quote $ defn memof1-call-nullary (f)
             memof1-call-with-args f ([])
               fn ()
-                hint-fn $ Fn $ -> Any
+                fn-type $ Fn $ -> Any
                 f
           :examples $ []
           :schema $ quote $ Fn
@@ -558,14 +558,14 @@
               let
                   calls $ ref 0
                   make-label $ fn ()
-                    hint-fn $ Fn $ -> Any
+                    fn-type $ Fn $ -> Any
                     swap! calls inc
                     any:box |label
                 assert= (Some |label)
                   any:downcast
                     memof1-call-with-args make-label ([])
                       fn ()
-                        hint-fn $ Fn $ -> Any
+                        fn-type $ Fn $ -> Any
                         make-label
                     , String
                 assert= (Some |label)
@@ -578,7 +578,7 @@
                   any:downcast
                     memof1-call-with-args make-label ([])
                       fn ()
-                        hint-fn $ Fn $ -> Any
+                        fn-type $ Fn $ -> Any
                         make-label
                     , String
                 assert= 2 @calls
@@ -588,7 +588,7 @@
           :code $ quote $ defn memof1-call-unary (f arg)
             memof1-call-with-args f ([] arg)
               fn ()
-                hint-fn $ Fn $ -> Any
+                fn-type $ Fn $ -> Any
                 f arg
           :examples $ []
           :schema $ quote $ Fn
@@ -598,7 +598,7 @@
             %{} 'TestEntry (:name |preserves-callback-return)
               :code $ quote $ let
                   inc-boxed $ fn (x)
-                    hint-fn $ Fn Any $ -> Any
+                    fn-type $ Fn Any $ -> Any
                     any:box $ inc $ .unwrap-or (any:downcast x Number) 0
                 is $ = (Some 3)
                   any:downcast
@@ -610,7 +610,7 @@
                 let
                     *calls $ ref 0
                     f $ fn (x)
-                      hint-fn $ Fn Any $ -> Any
+                      fn-type $ Fn Any $ -> Any
                       swap! *calls inc
                       let
                           v $ .unwrap-or (any:downcast x Number) 0
@@ -628,7 +628,7 @@
                       memof.once/memof1-call-with-args f
                         [] $ any:box 2
                         fn ()
-                          hint-fn $ Fn $ -> Any
+                          fn-type $ Fn $ -> Any
                           f $ any:box 2
                       , Number
                   assert= 1 @*calls
@@ -649,7 +649,7 @@
             match
               .and-then (read-singleton-entry @*singleton-call-caches f)
                 fn (entry)
-                  hint-fn $ Fn (MemoEntry Any Any)
+                  fn-type $ Fn (MemoEntry Any Any)
                     -> $ Option $ MemoEntry Any Any
                   if
                     &= args $ :args entry
@@ -677,7 +677,7 @@
                     result $ compute
                   swap! *once-caches
                     fn (cache k v)
-                      hint-fn $ Fn (Map Any Any) Any Any $ -> (Map Any Any)
+                      fn-type $ Fn (Map Any Any) Any Any $ -> (Map Any Any)
                       .assoc cache k v
                     , key result
                   , result
@@ -692,7 +692,7 @@
                 existing $ foldl cache
                   assert-type None $ Option $ Map K (MemoEntry A V)
                   fn (acc slot)
-                    hint-fn $ Fn
+                    fn-type $ Fn
                       Option $ Map K $ MemoEntry A V
                       KeyedSlot F K A V
                       -> $ Option $ Map K (MemoEntry A V)
@@ -709,7 +709,7 @@
                     assert-type (&{})
                       Map K $ MemoEntry A V
                 rest-slots $ filter cache $ fn (slot)
-                  hint-fn $ Fn (KeyedSlot F K A V) (-> Bool)
+                  fn-type $ Fn (KeyedSlot F K A V) (-> Bool)
                   not $ &= (:fn slot) f
               append rest-slots $ KeyedSlot :fn f :entries $ .assoc by-key key entry
           :examples $ []
@@ -722,7 +722,7 @@
           :code $ quote $ defn put-singleton-entry (cache f entry)
             let
                 rest-slots $ filter cache $ fn (slot)
-                  hint-fn $ Fn (SingletonSlot F A V) (-> Bool)
+                  fn-type $ Fn (SingletonSlot F A V) (-> Bool)
                   not $ &= (:fn slot) f
               append rest-slots $ SingletonSlot :fn f :entry entry
           :examples $ []
@@ -736,7 +736,7 @@
             foldl cache
               assert-type None $ Option $ MemoEntry A V
               fn (acc slot)
-                hint-fn $ Fn
+                fn-type $ Fn
                   Option $ MemoEntry A V
                   KeyedSlot F K A V
                   -> $ Option $ MemoEntry A V
@@ -758,7 +758,7 @@
             foldl cache
               assert-type None $ Option $ MemoEntry A V
               fn (acc slot)
-                hint-fn $ Fn
+                fn-type $ Fn
                   Option $ MemoEntry A V
                   SingletonSlot F A V
                   -> $ Option $ MemoEntry A V
@@ -778,7 +778,7 @@
         'remove-keyed-entry $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn remove-keyed-entry (cache f)
             filter cache $ fn (slot)
-              hint-fn $ Fn (KeyedSlot F K A V) (-> Bool)
+              fn-type $ Fn (KeyedSlot F K A V) (-> Bool)
               not $ &= (:fn slot) f
           :examples $ []
           :schema $ quote $ Fn
@@ -789,7 +789,7 @@
         'remove-singleton-entry $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn remove-singleton-entry (cache f)
             filter cache $ fn (slot)
-              hint-fn $ Fn (SingletonSlot F A V) (-> Bool)
+              fn-type $ Fn (SingletonSlot F A V) (-> Bool)
               not $ &= (:fn slot) f
           :examples $ []
           :schema $ quote $ Fn

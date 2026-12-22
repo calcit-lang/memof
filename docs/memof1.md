@@ -14,7 +14,7 @@ including function identity, the complete argument list, clearing and reset.
 
 let
     inc-boxed $ fn (x)
-      hint-fn $ Fn Any (-> Any)
+      fn-type $ Fn Any (-> Any)
       any:box $ inc $ .unwrap-or (any:downcast x Number) 0
   memof.once/memof1-call-unary inc-boxed $ any:box 2
 ```
@@ -25,7 +25,7 @@ let
 
 let
     header $ fn ()
-      hint-fn $ Fn $ -> Any
+      fn-type $ Fn $ -> Any
       any:box |header
   memof.once/memof1-call-nullary header
 ```
@@ -36,7 +36,7 @@ let
 
 let
     label $ fn (name active?)
-      hint-fn $ Fn Any Any $ -> Any
+      fn-type $ Fn Any Any $ -> Any
       let
           n $ .unwrap-or (any:downcast name String) |
           a $ .unwrap-or (any:downcast active? Bool) false
@@ -50,9 +50,9 @@ let
 
 let
     add3 $ fn (xs)
-      hint-fn $ Fn (List Any) (-> Any)
+      fn-type $ Fn (List Any) (-> Any)
       any:box $ foldl xs 0 $ fn (acc item)
-        hint-fn $ Fn Number Any (-> Number)
+        fn-type $ Fn Number Any (-> Number)
         + acc $ .unwrap-or (any:downcast item Number) 0
   do
     memof.once/memof1-call add3 $ [] (any:box 1) (any:box 2) (any:box 3)
@@ -85,7 +85,7 @@ between renders. A `nil` (or boxed `nil`) key always bypasses memoization.
 
 let
     build-item $ fn (xs)
-      hint-fn $ Fn (List Any) (-> Any)
+      fn-type $ Fn (List Any) (-> Any)
       let
           x $ .unwrap-or (.and-then (first xs) (fn (v) (any:downcast v Number))) 0
         any:box $ + x 1

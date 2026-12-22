@@ -718,6 +718,24 @@
             , F K (MemoEntry A V)
               -> $ List $ KeyedSlot F K A V
               :generics F K A V
+          :tests $ [] $ %{} 'TestEntry (:name |pure-keyed-slot-operations)
+            :code $ quote $ do
+              let
+                  empty-cache $ assert-type ([])
+                    List $ KeyedSlot String String Number Number
+                  e1 $ MemoEntry :args ([] 1) :value 10
+                  e2 $ MemoEntry :args ([] 2) :value 20
+                  e3 $ MemoEntry :args ([] 3) :value 30
+                  c1 $ put-keyed-entry empty-cache |f1 |k1 e1
+                  c2 $ put-keyed-entry c1 |f1 |k2 e2
+                  c3 $ put-keyed-entry c2 |f1 |k1 e3
+                  c4 $ remove-keyed-entry c3 |f1
+                assert= (Some e1) (read-keyed-entry c1 |f1 |k1)
+                assert= (Some e2) (read-keyed-entry c2 |f1 |k2)
+                assert= (Some e3) (read-keyed-entry c3 |f1 |k1)
+                assert= None $ read-keyed-entry c3 |f1 |missing
+                assert= None $ read-keyed-entry c4 |f1 |k1
+            :tags $ #{} :pure :unit
         'put-singleton-entry $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn put-singleton-entry (cache f entry)
             let
@@ -731,6 +749,21 @@
             , F (MemoEntry A V)
               -> $ List $ SingletonSlot F A V
               :generics F A V
+          :tests $ [] $ %{} 'TestEntry (:name |pure-slot-operations)
+            :code $ quote $ do
+              let
+                  empty-cache $ assert-type ([])
+                    List $ SingletonSlot String Number String
+                  e1 $ MemoEntry :args ([] 1 2) :value |a
+                  e2 $ MemoEntry :args ([] 3) :value |b
+                  c1 $ put-singleton-entry empty-cache |f1 e1
+                  c2 $ put-singleton-entry c1 |f1 e2
+                  c3 $ remove-singleton-entry c2 |f1
+                assert= (Some e1) (read-singleton-entry c1 |f1)
+                assert= None $ read-singleton-entry c1 |f2
+                assert= (Some e2) (read-singleton-entry c2 |f1)
+                assert= None $ read-singleton-entry c3 |f1
+            :tags $ #{} :pure :unit
         'read-keyed-entry $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-keyed-entry (cache f key)
             foldl cache

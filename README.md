@@ -1,5 +1,7 @@
 ## Memof for Calcit
 
+[Browse `calcit.cirru` online in Calcit Viewer](https://repo.calcit-lang.org/calcit-viewer/?repo=calcit-lang/memof)
+
 A memoization and scoped-state library for Calcit applications. Its APIs cover
 single-slot and keyed memoization, frame-managed cache lifecycles, and
 identity-path based state.

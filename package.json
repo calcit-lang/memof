@@ -1,7 +1,4 @@
 {
-  "dependencies": {
-    "@calcit/procs": "0.78.0"
-  },
   "scripts": {
     "check-calcit": "calcit calcit.cirru --check-only --all-defs --include-tests --deny-migration-warnings --format json",
     "check-docs": "bash scripts/check-docs-md.sh"
